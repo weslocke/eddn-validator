@@ -19,7 +19,7 @@ import logging
 import re
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
 from .classify import game_branch, parse_schema_ref, parse_ts
 from .facts import valid_pos
@@ -52,6 +52,7 @@ class Rule:
     title: str
     source: str
     check: Check
+    bad_data: str = ""   # set when a failure puts wrong data into a listener's database (bad_data.py)
 
     def applies_to(self, schema_name: str) -> bool:
         return self.schemas is None or schema_name in self.schemas
@@ -117,6 +118,7 @@ def load_rules(config: dict) -> list[Rule]:
             title=entry["title"],
             source=entry.get("source", ""),
             check=REGISTRY[rule_id],
+            bad_data=entry.get("bad_data", ""),
         ))
     return rules
 
@@ -192,6 +194,22 @@ BETA_BUILDS = frozenset({
     ("4.3.1.0", "r324270/r0"), ("4.3.0.0", "r321601/r0"), ("4.2.1.0", "r319022/r0"),
     ("4.1.3.0", "r316037/r0"), ("4.0.0.1903", "r308286/r0"),
 })
+# When each live game version went out, as first seen in the reference apps' own messages. An
+# update is compulsory, so an event after one cannot come from an older version (GEN-029). Add a
+# line for each game update; until then GEN-029 still catches versions older than the last line.
+LIVE_RELEASES = tuple((version, datetime(*when, tzinfo=timezone.utc)) for version, when in (
+    ((4, 3, 3, 0), (2026, 6, 4)),          # live by then (the oldest message on file)
+    ((4, 4, 0, 1), (2026, 7, 1, 14)),
+    ((4, 4, 0, 2), (2026, 7, 2, 14)),
+    ((4, 4, 0, 3), (2026, 7, 9, 10)),
+    ((4, 4, 1, 0), (2026, 9, 2, 11)),
+    ((4, 4, 1, 1), (2026, 9, 3, 10)),
+    ((4, 4, 2, 0), (2026, 10, 20, 11)),
+    ((4, 4, 2, 1), (2026, 10, 23, 13)),
+))
+RELEASE_GRACE = timedelta(days=1)
+PLAIN_GV = re.compile(r"^(\d{1,6})\.(\d{1,6})\.(\d{1,6})\.(\d{1,6})$")
+REPLAY_AGE = timedelta(days=30)
 NO_MARKET = 2**64 - 1   # Frontier's "no market" MarketID sentinel
 UNIQUE_ARRAYS = {   # arrays the schemas mark uniqueItems
     "commodity/3": ("prohibited",),
@@ -387,6 +405,13 @@ def timestamp_stale(ctx: Ctx) -> str | None:
     return None
 
 
+@check("GEN-024")
+def old_events_replayed(ctx: Ctx) -> str | None:
+    if ctx.msg_ts and ctx.gw_ts and not ctx.is_test and ctx.gw_ts - ctx.msg_ts > REPLAY_AGE:
+        return f"event of {ctx.msg_ts:%Y-%m-%d} sent {(ctx.gw_ts - ctx.msg_ts).days} days later"
+    return None
+
+
 @check("GEN-025")
 def odyssey_on_legacy(ctx: Ctx) -> str | None:
     if "odyssey" in ctx.message and game_branch(ctx.gameversion) == "legacy":
@@ -406,6 +431,34 @@ def odyssey_without_horizons(ctx: Ctx) -> str | None:
         return None
     if ctx.message.get("odyssey") is True and ctx.message.get("horizons") is False:
         return "odyssey true with horizons false"
+    return None
+
+
+@check("GEN-028")
+def horizons_false_on_live(ctx: Ctx) -> str | None:
+    # Every live (4.x) LoadGame has Horizons true, with or without Odyssey (Dev:405-410). The
+    # same exceptions as GEN-026, which covers the pair with odyssey true.
+    if game_branch(ctx.gameversion) != "live" or ctx.gv.startswith("CAPI-"):
+        return None
+    if ctx.schema_name in ("outfitting/2", "outfitting/3", "shipyard/2"):
+        return None
+    if ctx.message.get("horizons") is False and ctx.message.get("odyssey") is not True:
+        return f"horizons false with live gameversion {ctx.gv!r}"
+    return None
+
+
+@check("GEN-029")
+def gameversion_outdated(ctx: Ctx) -> str | None:
+    m = PLAIN_GV.match(ctx.gv.strip())
+    if not m or ctx.is_test or not ctx.msg_ts:
+        return None
+    version = tuple(int(x) for x in m.groups())
+    if version[0] < 4:   # Legacy is a separate game, not an older version of this one
+        return None
+    current = [v for v, since in LIVE_RELEASES if since + RELEASE_GRACE < ctx.msg_ts]
+    if current and version < current[-1]:
+        return (f"gameversion {ctx.gv.strip()!r} on an event of {ctx.msg_ts:%Y-%m-%d}, when the game was"
+                f" already at {'.'.join(map(str, current[-1]))}")
     return None
 
 

@@ -88,12 +88,14 @@ rules:
     schemas: "*"
     title: beta or alpha game data must go to /test schemas
     source: Dev:92-102
+    bad_data: "Data from a test version of the game"
 
   GEN-014B:
     severity: warning
     schemas: "*"
     title: known beta game builds must go to /test schemas (betas no longer say "beta")
     source: Dev:92-102; EliteDangerousCore EliteReleaseDates.IsBeta (edcd-github-updates.md)
+    bad_data: "Data from a test version of the game"
 
   # --- message-wide ---------------------------------------------------------------
   GEN-020:
@@ -116,6 +118,12 @@ rules:
     schemas: "*"
     title: data sent more than an hour after the event
     source: SR:90-91
+  GEN-024:
+    severity: info   # sending old journals is allowed; the behaviour layer scores lateness
+    schemas: "*"
+    title: events more than 30 days old (an old journal replayed)
+    source: SR:90-91
+    bad_data: "Events over 30 days old, replayed"
   GEN-025:
     severity: warning
     schemas: "*"
@@ -126,6 +134,7 @@ rules:
     schemas: "*"
     title: odyssey true with horizons false never comes from LoadGame (journal-sourced data)
     source: Dev:405-419
+    bad_data: "Impossible Horizons and Odyssey flags"
   GEN-027:
     severity: info
     schemas: "*"
@@ -136,11 +145,24 @@ rules:
     schemas: [journal/1]
     title: journal/1 messages must carry the horizons flag (odyssey too, where the game writes it)
     source: journal-README:72-80
+  GEN-028:
+    severity: error
+    schemas: "*"
+    title: horizons is never false in the live game (leave the flag out when LoadGame has not been read)
+    source: Dev:405-419
+    bad_data: "Horizons flag false in the live game"
+  GEN-029:
+    severity: error
+    schemas: "*"
+    title: gameversion must be the version the event came from (not one replaced before it happened)
+    source: Dev:242-246
+    bad_data: "New events tagged with an outdated game version"
   GEN-030:
     severity: error
     schemas: "*"
     title: StarPos and SystemAddress must describe the same place (StarPos inside the boxel the id64 encodes)
     source: Dev:444-456
+    bad_data: "Position belongs to a different system"
     # Decoder verified 2026-10-13 against 14,791 reference-app FSDJump/Location
     # positions: all inside their boxel with zero tolerance.
   GEN-033:
@@ -148,21 +170,25 @@ rules:
     schemas: "*"
     title: a procedural system name must match its SystemAddress (name and address from different systems)
     source: Dev:444-456 (cross-check); verified against 4.7M reference-app systems
+    bad_data: "System name and system ID from different systems"
   GEN-035:
     severity: warning
     schemas: "*"
     title: a body must belong to the system it is reported in (stale location)
     source: Dev:444-456; scanorganic-README:64-66
+    bad_data: "Body reported in the wrong system"
   GEN-036:
     severity: error   # no real id64 is negative: a damaged value, wrong for listeners
     schemas: "*"
     title: SystemAddress must be a real id64 (never negative)
     source: Dev:444-456; implied (an id64 is an unsigned number; negative means a damaged value)
+    bad_data: "Impossible system ID"
   GEN-032:
     severity: warning
     schemas: "*"
     title: StarPos [0,0,0] outside Sol is a placeholder
     source: Dev:444-456
+    bad_data: "Placeholder position (0, 0, 0)"
   GEN-034:
     severity: error   # a MUST (Dev:333-336), matched on exact key names
     schemas: "*"
@@ -186,6 +212,7 @@ rules:
     schemas: "*"
     title: MarketID below any real station, or negative (test data on a live schema, or an ID damaged in a 32-bit field)
     source: Spansh MarketID ranges (real stations start at 128,000,000); Dev:92-102
+    bad_data: "Market ID that belongs to no real station"
   GEN-041:
     severity: info
     schemas: "*"
@@ -203,6 +230,7 @@ rules:
     schemas: [commodity/3]
     title: commodity names must have the $ prefix and _name; suffix removed
     source: commodity-README:54-55
+    bad_data: "Commodity names listeners can't match"
   COM-002:
     severity: error   # MUST NOT (commodity-README:56-57), journal-sourced markets only
     schemas: [commodity/3]
@@ -370,6 +398,7 @@ rules:
     schemas: [scanorganic/1, codexentry/1, approachsettlement/1]
     title: Latitude and Longitude must be in range
     source: implied
+    bad_data: "Impossible latitude or longitude"
   SCO-005:
     severity: info
     schemas: [scanorganic/1]

@@ -110,6 +110,11 @@ GEN-023:
   fails: {header: {gatewayTimestamp: "2026-10-13T12:00:05Z"}, message: {timestamp: "2026-10-13T10:30:00Z"}}
   passes: {header: {gatewayTimestamp: "2026-10-13T12:00:05Z"}, message: {timestamp: "2026-10-13T11:59:00Z"}}
 
+GEN-024:
+  how: "The event happened more than 30 days before the gateway received it, so an old journal is being sent again. A note: it is allowed and the data may be right for its date, but a listener that ignores timestamps can overwrite newer data with it."
+  fails: {header: {gatewayTimestamp: "2026-10-13T12:00:05Z"}, message: {timestamp: "2024-10-12T15:26:12Z"}}
+  passes: {header: {gatewayTimestamp: "2026-10-13T12:00:05Z"}, message: {timestamp: "2026-10-01T12:00:00Z"}}
+
 GEN-025:
   how: "An odyssey flag is sent with a Legacy gameversion (3.x, or CAPI-Legacy-…). EDDN's developer guide says a Legacy client's LoadGame has no Odyssey key, and that the flag must then be left out, not sent as false."
   fails: {header: {gameversion: 3.8.0.407, gamebuild: "r269979/r0 "}, message: {odyssey: false}}
@@ -129,6 +134,16 @@ GEN-027J:
   how: "A journal/1 message without a horizons key. Every client's LoadGame carries Horizons, and only the Odyssey key can be absent (Horizons 3.8 clients). So odyssey sent without horizons fails too."
   fails: {message: {horizons: (left out), odyssey: true}}
   passes: {message: {horizons: true, odyssey: (left out)}}
+
+GEN-028:
+  how: "horizons is false on data from the live game (gameversion 4.x). The live game's LoadGame always has Horizons true, with or without Odyssey, so false usually means the sender had not read LoadGame and filled in a default; the flags should then be left out. odyssey false with horizons true is normal (a player without Odyssey) and passes. Not checked on CAPI data, outfitting or shipyard, as for GEN-026, which covers odyssey true with horizons false."
+  fails: {message: {horizons: false, odyssey: false}}
+  passes: {message: {horizons: true, odyssey: false}}
+
+GEN-029:
+  how: "gameversion is a live version that a compulsory update had replaced more than a day before the event happened. It usually means the sender kept the version from an old journal it was replaying. Old events sent late with the version of their own time pass."
+  fails: {header: {gameversion: 4.0.0.1809}, message: {timestamp: "2026-10-13T12:00:00Z"}}
+  passes: {header: {gameversion: 4.0.0.1809}, message: {timestamp: "2024-10-12T15:26:12Z"}}
 
 GEN-030:
   how: "A SystemAddress (id64) encodes the boxel, a cube of the galaxy, that its system lies in. Fails when the StarPos sent with it lies outside that cube, which means the name and position belong to another system, often the previous one after a jump. Checked for the message and for each NavRoute hop. A position outside the galaxy also fails."

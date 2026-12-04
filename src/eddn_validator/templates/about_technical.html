@@ -56,6 +56,8 @@ event     = Σ weight × layer / Σ weight        weights: {% for k, v in sc.wei
 overall   = Σ event × messages × c / Σ messages × c      c = min(1, messages / {{ sc.confidence.low_below }});
             event types below {{ sc.confidence.insufficient_below }} messages and unrecognised schemas are left out
 weak spot = an event type with {{ sc.confidence.low_below }}+ messages scoring below {{ sc.grades.C }}, flagged beside the grade
+bad data  = rules marked "bad data" below, over every message on file (not a sample), plus hard pairing mismatches:
+            listed on the card however rare, never scored a second time
 grade     = {% for g, v in sc.grades.items() %}{{ g }} ≥ {{ v }}{% if not loop.last %}, {% endif %}{% endfor %}, otherwise F</code>
 <p class="muted">w(severity): {% for k, v in severity_weights.items() %}{{ {"error": "serious", "warning": "minor", "info": "note"}.get(k, k) }} ({{ k }}) {{ v }}{% if not loop.last %} · {% endif %}{% endfor %}.
 A message breaking several rules counts once per rule in the Rules layer, and once in the Values layer.
@@ -130,9 +132,10 @@ reference app fails it.{% if ref.built %} Reference rates are from the reference
     <td>{% if link %}<a href="{{ link.url }}" target="_blank" rel="noopener noreferrer" data-tip="{{ link.tip }}"><code>{{ r.id }}</code></a>{% else %}<code>{{ r.id }}</code>{% endif %}</td>
     <td><span class="sev {{ r.severity }}">{{ {"error": "serious", "warning": "minor", "info": "note"}.get(r.severity, r.severity) }}</span><br><span class="muted">w = {{ r.weight }}</span></td>
     <td class="sch">{{ r.schemas }}</td>
-    <td class="def"><details><summary>{{ r.title }}</summary>
+    <td class="def"><details><summary>{{ r.title }}{% if r.bad_data %} <span class="chip">bad data</span>{% endif %}</summary>
       <div class="rule-more">
         {% if r.how %}<p>{{ r.how }}</p>{% endif %}
+        {% if r.bad_data %}<p class="muted">Every message is checked for this one, and failures are listed on the card under Bad data found as "{{ r.bad_data }}"{% if r.severity == "info" %} (a note, not a fault){% endif %}.</p>{% endif %}
         {% for label, ex in (("Fails", r.fails), ("Passes", r.passes)) if ex %}
         <div><div class="lbl">{{ label }} · <code>{{ ex.schema }}</code></div>
           {% if ex.rows %}<div class="ex">{% for k, v in ex.rows %}<span class="k"><code>{{ k }}</code></span>{% if v is none %}<span class="left-out">left out</span>{% else %}<span><code>{{ v }}</code></span>{% endif %}{% endfor %}</div>

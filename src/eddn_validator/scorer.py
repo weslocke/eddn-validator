@@ -25,6 +25,7 @@ from datetime import datetime, timedelta, timezone
 
 import psycopg
 
+from . import bad_data
 from .config import Settings, outage_ranges
 from .paths import Flat, flatten, string_shape, type_family
 from .rules import Finding, Rule, evaluate, load_rules
@@ -713,6 +714,9 @@ class Scorer:
         for _, card in cards:
             card["all_versions"] = version == ALL_VERSIONS
             card["version_count"] = len(versions)
+            # Reference apps' messages are not scanned: they are what the others are judged by.
+            card["bad_data"] = [] if app["ref_group"] else bad_data.for_card(
+                self.conn, app["id"], versions, self.rules_by_id, pairs.get(card["range_days"], {}))
         with self.conn.transaction():
             # Also clears cards left from the earlier per-range scheme (1/7/14/30/90/180 days).
             self.conn.execute("DELETE FROM scorecards WHERE app_id = %s AND version = %s"

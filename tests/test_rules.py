@@ -123,6 +123,9 @@ CASES = [
     ("GEN-021", mutate("journal/1", lambda m: m.update(timestamp="2026-10-13T08:00:00-04:00"))),
     ("GEN-022", mutate("journal/1", lambda m: m.update(timestamp="2026-10-13T16:00:05Z"))),
     ("GEN-023", mutate("journal/1", lambda m: m.update(timestamp="2026-10-12T12:00:00Z"))),
+    ("GEN-024", mutate("journal/1", lambda m: m.update(timestamp="2024-10-12T15:26:12Z"))),
+    ("GEN-028", mutate("navroute/1", lambda m: m.update(horizons=False, odyssey=False))),
+    ("GEN-029", envelope("navroute/1", gameversion="4.0.0.1809", gamebuild="r306846/r0 ")),
     ("GEN-025", envelope("journal/1", gameversion="3.8.0.407")),
     ("GEN-026", mutate("journal/1", lambda m: m.update(horizons=False))),
     ("GEN-027", mutate("commodity/3", lambda m: m.pop("horizons"))),
@@ -369,3 +372,24 @@ def test_every_enabled_rule_has_details():
 def test_gen026_not_on_outfitting_or_shipyard():
     env = mutate("shipyard/2", lambda m: m.update(horizons=False, odyssey=True))
     assert "GEN-026" not in ids(env)
+
+
+def test_gen028_exceptions():
+    off = {"horizons": False, "odyssey": False}
+    assert "GEN-028" not in ids(mutate("journal/1", lambda m: m.update(odyssey=False)))          # no Odyssey
+    assert "GEN-028" not in ids(mutate("shipyard/2", lambda m: m.update(off)))
+    assert "GEN-028" not in ids(mutate("commodity/3", lambda m: m.update(off)))                  # CAPI
+    assert "GEN-028" not in ids(mutate("journal/1", lambda m: m.update(off), gameversion="3.8.0.407"))
+    both = ids(mutate("journal/1", lambda m: m.update(horizons=False, odyssey=True)))
+    assert "GEN-026" in both and "GEN-028" not in both                                           # counted once
+
+
+def test_gen029_compares_with_the_game_at_the_time_of_the_event():
+    def at(gv, ts):
+        return "GEN-029" in ids(mutate("journal/1", lambda m: m.update(timestamp=ts), gameversion=gv))
+    assert at("4.4.1.1", "2026-11-08T19:49:06Z")
+    assert not at("4.4.1.1", "2026-10-20T12:00:00Z")      # update day: within the grace period
+    assert not at("4.0.0.1809", "2024-10-12T15:26:12Z")   # old event, its own version
+    assert not at("3.8.0.407", "2026-11-08T19:49:06Z")    # Legacy
+    assert not at("9.9.9.9", "2026-11-08T19:49:06Z")      # newer than the list knows
+    assert not at("4." + "9" * 5000 + ".0.0", "2026-11-08T19:49:06Z")

@@ -9,7 +9,7 @@ EDDLite, EDO Materials Helper). See [docs/DESIGN.md](docs/DESIGN.md) for the des
 | Service | What it does | Port |
 |---|---|---|
 | `listener` | Stores every EDDN relay message | – |
-| `worker` | Partitions, release poll, retention, pairing (5 min), reference profiles (hourly), scorecards (15 min) | – |
+| `worker` | Partitions, release poll, retention, pairing (5 min), bad-data checks (10 min), reference profiles (hourly), scorecards (15 min), all-versions cards (30 min) | – |
 | `web` | Public scorecard site, read-only (`eddn_ro`) | 8027 (`WEB_PORT`) |
 | `migrate` | Applies migrations, then exits | – |
 
@@ -60,7 +60,7 @@ Logs: `docker --context dockerhost compose logs -f listener worker`
 | `bootstrap` | Creates the `eddn_app` and `eddn_ro` roles and the database using the admin login, then migrates |
 | `migrate` | Applies pending migrations and creates upcoming daily partitions |
 | `listener [--dry-run] [--seconds N]` | Subscribes to the relay and stores messages |
-| `worker [--once JOB]` | Runs the scheduled jobs: `partitions`, `releases`, `retention`, `pairing`, `profiles`, `scorecards` |
+| `worker [--once JOB]` | Runs the scheduled jobs: `partitions`, `releases`, `retention`, `pairing`, `bad_data`, `profiles`, `scorecards`, `all_versions`, `analyze`, `outrider_days` |
 | `import-archive [--since D] [--until D] [--workers N] [--reference]` | Imports history from the EDDN archive at edgalaxydata.space (default: last 180 days to yesterday). Resumable, and only fills gaps in the data already held. |
 | `import-sqlite PATH` | Imports the earlier listener's `eddn.sqlite` (resumable; progress kept in `sqlite_imports`) |
 | `web [--port N]` | Serves the public scorecard site |
@@ -72,6 +72,8 @@ Logs: `docker --context dockerhost compose logs -f listener worker`
 | `import-missing-facts --since D --until D [--workers N]` | Reads older archive days and stores reference facts only for places other apps report and no reference fact covers (live game only); then re-pairs, pins, rebuilds other apps' cards and measures the pairing gap (DESIGN §24) |
 | `pin-facts` | Pins every fact that other apps' messages on file refer to, so retention keeps it |
 | `followups [--from STEP]` | The one-off backfill follow-up job (DESIGN §21–25); `--from` resumes at a step: wait, backfill, import-13, repair, rebuild, measure, import-14, final |
+| `scan-bad-data [--restart]` | Checks every message not yet checked for bad data now (DESIGN §39). `--restart` counts all history again, after changing a rule with a `bad_data` label. |
+| `rebuild-cards` | Rebuilds every scorecard except the reference apps', which the worker refreshes hourly |
 | `rules-report [--hours N] [--app TEXT]` | Documented-rule findings per app over recent traffic |
 
 Any command can run outside Docker with `--env-file .env`, e.g.

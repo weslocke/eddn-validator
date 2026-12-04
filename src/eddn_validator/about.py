@@ -58,8 +58,11 @@ RULE_GROUPS: list[tuple[str, list[tuple[str, str]]]] = [
         ("GEN-021", "Times are given in universal time (UTC)."),
         ("GEN-022", "Times are not in the future."),
         ("GEN-023", "Data sent more than an hour after it happened."),
+        ("GEN-024", "Events from more than 30 days ago, sent again from an old journal."),
         ("GEN-025", "The Odyssey flag is left out for the old Legacy game, which has no Odyssey."),
         ("GEN-026", "The Horizons and Odyssey flags make sense together."),
+        ("GEN-028", "The Horizons flag is never \"no\" for the current game, which always has Horizons."),
+        ("GEN-029", "The game version is the one the event came from, not an older one."),
         ("GEN-027", "The Horizons flag is included where the format allows it."),
         ("GEN-027J", "Journal messages include the Horizons flag (and the Odyssey flag where the game writes one)."),
         ("JNL-001", "Codex discoveries are better sent on the codex channel than the general one."),
@@ -238,7 +241,8 @@ def technical_context(settings: Settings) -> dict:
         schemas = cfg.get("schemas", "*")
         row = {"id": rule_id, "severity": cfg["severity"], "weight": sev_w.get(cfg["severity"], 0),
                "schemas": "all" if schemas == "*" else ", ".join(schemas),
-               "title": cfg.get("title", ""), "source": cfg.get("source", "")}
+               "title": cfg.get("title", ""), "source": cfg.get("source", ""),
+               "bad_data": cfg.get("bad_data", "")}
         d = details.get(rule_id) or {}
         row.update(how=d.get("how", ""), fails=_example(cfg, d.get("fails")),
                    passes=_example(cfg, d.get("passes")))

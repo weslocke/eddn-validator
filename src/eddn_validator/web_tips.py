@@ -42,6 +42,9 @@ STATIC = {
                     "this.\nLive 4.x: the current game.\nLegacy 3.x: the old Horizons 3.8 galaxy.\n"
                     "CAPI Live/Legacy: data from Frontier's online service.\n"
                     "absent/empty: the version was not given (a rule failure).",
+    "bad_data": "Every message on file from this version is checked, not a sample. Listeners that stored these "
+                "messages hold wrong data until they undo it, however few there were, so they are listed even when "
+                "the grade is good. Each rule also counts in the grade, by how common it is in recent messages.",
     "schemas": "live: the normal EDDN schemas. test: the /test schemas, for testing an app.",
     "col_event": "The kind of message: an EDDN schema, plus the journal event for journal/1. "
                  "Click a row for the findings behind its score.",

@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 import psycopg
 
-from . import db, github, indexes, outrider, pairing, partitions, profiles, retention, scorer
+from . import bad_data, db, github, indexes, outrider, pairing, partitions, profiles, retention, scorer
 from .config import Settings
 from .rules import load_rules
 
@@ -35,6 +35,7 @@ def jobs(settings: Settings) -> list[Job]:
             lambda conn: github.poll(conn, settings.reference_apps.groups, settings.github_token)),
         Job("retention", 3600, lambda conn: retention.run(conn, cfg)),
         Job("pairing", 300, pairing.run),
+        Job("bad_data", 600, lambda conn: bad_data.run(conn, settings)),
         Job("profiles", 3600,
             lambda conn: profiles.build(conn, load_rules(settings.load_yaml("rules.yaml")),
                                         settings.load_yaml("scoring.yaml"))),

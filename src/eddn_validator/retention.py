@@ -155,6 +155,7 @@ def run(conn: psycopg.Connection, cfg: dict) -> None:
             "DELETE FROM facts_body WHERE NOT pinned AND last_seen < now() - make_interval(days => %s)",
             "DELETE FROM facts_station WHERE NOT pinned AND last_seen < now() - make_interval(days => %s)",
             "DELETE FROM pair_results WHERE gw_ts < now() - make_interval(days => %s)",
+            "DELETE FROM bad_data WHERE day < current_date - %s",
         ))
         n_markets = conn.execute(
             "DELETE FROM facts_market WHERE observed_at < now() - interval '2 hours'").rowcount

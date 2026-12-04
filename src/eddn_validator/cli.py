@@ -78,6 +78,11 @@ def main(argv: list[str] | None = None) -> None:
     sub.add_parser("create-indexes", help="build later-added indexes without blocking writers")
     sub.add_parser("pair-backlog", help="pair every unpaired message now, without the worker's"
                                         " per-run time limit")
+    p_bad = sub.add_parser("scan-bad-data", help="check every message not yet checked for bad data now,"
+                           " without the worker's per-run time limit")
+    p_bad.add_argument("--restart", action="store_true",
+                       help="count all history again (after changing a rule with a bad_data label)")
+    sub.add_parser("rebuild-cards", help="rebuild every scorecard except the reference apps' now")
     p_worker = sub.add_parser("worker", help="run the scheduled maintenance jobs")
     p_worker.add_argument("--once", metavar="JOB",
                           help="run one job (partitions, releases, retention, pairing, profiles,"
@@ -163,6 +168,13 @@ def main(argv: list[str] | None = None) -> None:
         from . import pairing
         with db.connect(settings, application_name="pair-backlog") as conn:
             pairing.run(conn, max_seconds=24 * 3600, wait=True)
+    elif args.command == "scan-bad-data":
+        from . import bad_data
+        with db.connect(settings, application_name="scan-bad-data") as conn:
+            bad_data.run(conn, settings, max_seconds=24 * 3600, wait=True, restart=args.restart)
+    elif args.command == "rebuild-cards":
+        from .followups import rebuild_other_cards
+        rebuild_other_cards(settings)
     elif args.command == "followups":
         from .followups import run as run_followups
         run_followups(settings, start=args.start)

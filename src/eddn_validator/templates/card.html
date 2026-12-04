@@ -45,6 +45,7 @@
 {% endblock %}
 {% block content %}
 {% set st = grade_status(c.grade) %}
+{% set bad = c.bad_data | default([], true) | rejectattr("severity", "equalto", "info") | list %}
 <div class="head">
   <span class="grade {{ st }}" aria-label="grade {{ c.grade or 'not scored' }}" tabindex="0" data-tip="{{ c.tip_grade }}">{{ c.grade or "–" }}</span>
   <div>
@@ -57,6 +58,7 @@
     </div>
     {% if c.weak_spots %}<div class="sub"><span class="weak" tabindex="0" data-tip="{{ c.weak_spots | weak_tip }}">Weak spot{{ "s" if c.weak_spots | length > 1 }}:</span>
       {% for s in c.weak_spots %}{{ s.event_type }}{% if s.branch != "live" %} ({{ s.branch }}){% endif %} <span class="status {{ grade_status(s.grade) }}">{{ s.grade }} · {{ "%.1f" | format(s.score) }}</span>{% if not loop.last %} · {% endif %}{% endfor %}</div>{% endif %}
+    {% if bad %}<div class="sub"><a class="weak" href="#bad-data">Bad data found: {{ bad | length }} kind{{ "s" if bad | length > 1 }}</a></div>{% endif %}
   </div>
 </div>
 
@@ -87,6 +89,27 @@ behaved overall, so a problem fixed in a later version still counts until those 
     <span><span class="muted">Event types</span> {{ a.event_types }}</span>
     {% if a.weak_spots %}<span class="weak" tabindex="0" data-tip="{{ a.weak_spots | weak_tip }}">{{ a.weak_spots | length }} weak spot{{ "s" if a.weak_spots | length > 1 }}</span>{% endif %}
   </div>
+</div>
+{% endif %}
+
+{% if c.bad_data %}
+<div class="panel{% if bad %} warnbox{% endif %} scroll" id="bad-data">
+  <h2><span tabindex="0" data-tip="{{ TIPS.bad_data }}">{{ "Bad data found" if bad else "Worth knowing" }}</span></h2>
+  <p class="sub">Every message on file is checked, {{ c.messages | n }} here. Listed however rare, because a service that
+  stored these has wrong data to undo. Notes are not faults.</p>
+  <table>
+    <tr><th class="wrap">What</th><th>Severity</th><th class="num">Messages</th><th>Seen</th><th class="wrap">Latest case</th></tr>
+    {% for b in c.bad_data %}
+    <tr{% if b.severity == "info" %} class="noted"{% endif %}>
+      <td class="wrap">{{ b.label }}{% if b.id != "pairing" %} <code>{{ b.id }}</code>{% endif %}<br>
+        <span class="muted">{% for et in b.event_types[:6] %}{{ et | breakable }}{% if not loop.last %}, {% endif %}{% endfor %}{% if b.event_types | length > 6 %} and {{ b.event_types | length - 6 }} more{% endif %}</span></td>
+      <td><span class="sev {{ b.severity }}" tabindex="0" data-tip="{{ SEV_TIPS[b.severity] }}">{{ {"error": "serious", "warning": "minor", "info": "note"}[b.severity] }}</span></td>
+      <td class="num">{{ b.messages | n }}</td>
+      <td>{% if b.first %}{{ b.first[:10] }}{% if b.last[:10] != b.first[:10] %}<br>to {{ b.last[:10] }}{% endif %}{% if c.all_versions and b.versions > 1 %}<br><span class="muted">{{ b.versions }} versions</span>{% endif %}{% endif %}</td>
+      <td class="wrap">{% if b.detail %}{{ b.detail }}<details><summary class="muted">example</summary><pre>{{ b.example }}</pre></details>{% else %}<span class="muted">see Pairing under each event type</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table>
 </div>
 {% endif %}
 
