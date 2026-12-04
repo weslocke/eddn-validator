@@ -52,8 +52,8 @@ def main(argv: list[str] | None = None) -> None:
     p_arch.add_argument("--workers", type=int, default=6, help="files imported in parallel")
     p_arch.add_argument("--no-test", action="store_true", help="skip Test-* (/test schema) files")
     p_arch.add_argument("--reference", action="store_true",
-                        help="second pass: store the reference apps' own messages (needs"
-                             " --until before today)")
+                        help="second pass: replace the reference apps' stored messages with the"
+                             " archive's (give --until: a day whose files are all published)")
     p_arch.add_argument("--category", action="append",
                         help="only this archive category (repeatable), e.g. Journal.FSDJump")
     sub.add_parser("backfill-station-systems",
@@ -78,15 +78,15 @@ def main(argv: list[str] | None = None) -> None:
     sub.add_parser("create-indexes", help="build later-added indexes without blocking writers")
     sub.add_parser("pair-backlog", help="pair every unpaired message now, without the worker's"
                                         " per-run time limit")
-    p_bad = sub.add_parser("scan-bad-data", help="check every message not yet checked for bad data now,"
+    p_bad = sub.add_parser("scan-bad-data", help="check other apps' messages not yet checked for bad data now,"
                            " without the worker's per-run time limit")
     p_bad.add_argument("--restart", action="store_true",
                        help="count all history again (after changing a rule with a bad_data label)")
     sub.add_parser("rebuild-cards", help="rebuild every scorecard except the reference apps' now")
     p_worker = sub.add_parser("worker", help="run the scheduled maintenance jobs")
     p_worker.add_argument("--once", metavar="JOB",
-                          help="run one job (partitions, releases, retention, pairing, profiles,"
-                               " scorecards) and exit")
+                          help="run one job (partitions, releases, retention, pairing, bad_data,"
+                               " profiles, scorecards, all_versions, analyze, outrider_days) and exit")
     args = parser.parse_args(argv)
 
     logging.basicConfig(

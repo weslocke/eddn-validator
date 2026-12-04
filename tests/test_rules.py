@@ -321,6 +321,10 @@ def test_moving_stations_by_type_then_range():
 
 
 def test_review_scoping_2026_10_17():
+    # A gameversion left out altogether is GEN-001 only, not GEN-009 as well.
+    no_gv = envelope("journal/1", gamebuild="r311234/r0 ")
+    del no_gv["header"]["gameversion"]
+    assert "GEN-001" in ids(no_gv) and "GEN-009" not in ids(no_gv)
     # GEN-043 skips /test schemas; COM-006 applies to CAPI markets only; GEN-009B not for CAPI journal.
     test = mutate("journal/1", lambda m: m.update(event="Docked", MarketID=42, StationName="Test Port"))
     test["$schemaRef"] += "/test"

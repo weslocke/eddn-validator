@@ -1,9 +1,8 @@
 """Public scorecard site (docs/DESIGN.md §8).
 
-Read-only by construction: it connects as eddn_ro (SELECT on scorecards, apps
-and app_versions only) and never computes anything; the worker writes the
-cards. The only inputs are an app id, a version that must already have a
-card, and one of the fixed ranges. The app picker filters an embedded list in
+Read-only by construction: it connects as eddn_ro (SELECT on scorecards, apps,
+app_versions and ref_profiles) and never computes anything; the worker writes the
+cards. The only inputs are an app id and a version that must already have a card. The app picker filters an embedded list in
 the browser, so typed text never reaches the server.
 """
 
@@ -251,7 +250,7 @@ def load_all_apps() -> list[dict]:
 
 
 def split_not_sent(card: dict, others: list[tuple[str, dict, datetime]]) -> None:
-    """Split the card's not_sent list: event types an earlier version of the app sent go to
+    """Split the card's not_sent list: event types another version of the app sent go to
     not_yet (with the highest such version and when it was last seen); the rest, never sent
     by any version with messages on file, stay in not_sent."""
     not_yet, never = [], []
@@ -266,8 +265,7 @@ def split_not_sent(card: dict, others: list[tuple[str, dict, datetime]]) -> None
 
 
 def load_card(app_id: int, version: str) -> dict | None:
-    # One card per version; the widest one wins while cards from the earlier per-range
-    # scheme are still being replaced.
+    # One card per version.
     with _connect() as conn:
         row = conn.execute("SELECT card FROM scorecards WHERE app_id = %s AND version = %s"
                            " ORDER BY range_days DESC LIMIT 1", (app_id, version)).fetchone()

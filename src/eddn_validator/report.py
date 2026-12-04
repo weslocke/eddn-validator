@@ -1,7 +1,6 @@
 """Console report: documented-rule findings per application over recent traffic.
 
-A development aid for tuning config/rules.yaml against real messages before
-the scorer exists. Samples the newest messages per (app, event type).
+A development aid for tuning config/rules.yaml against real messages. Samples the newest messages per (app, event type).
 """
 
 from __future__ import annotations

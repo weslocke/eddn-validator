@@ -9,8 +9,9 @@ EDDLite, EDO Materials Helper). See [docs/DESIGN.md](docs/DESIGN.md) for the des
 | Service | What it does | Port |
 |---|---|---|
 | `listener` | Stores every EDDN relay message | – |
-| `worker` | Partitions, release poll, retention, pairing (5 min), bad-data checks (10 min), reference profiles (hourly), scorecards (15 min), all-versions cards (30 min) | – |
+| `worker` | Partitions, release poll, retention, pairing (5 min), bad-data checks (10 min), reference profiles (hourly), scorecards (15 min), all-versions cards (30 min), planner statistics (daily), finished days for the Outrider page (nightly) | – |
 | `web` | Public scorecard site, read-only (`eddn_ro`) | 8027 (`WEB_PORT`) |
+| `outrider` | Private ED Outrider usage page. It has no login, so keep it on the LAN. | 8026 (`OUTRIDER_PORT`) |
 | `migrate` | Applies migrations, then exits | – |
 
 For internet exposure, put `web` behind a reverse proxy: see `deploy/nginx-example.conf`.
@@ -22,14 +23,16 @@ The public site has these pages:
 |---|---|
 | `/` | Picker, plus the applications first seen in the last 30 days, A–Z |
 | `/apps` | Every application A–Z in three columns, with its letter grade and score |
-| `/card/{app_id}?v={version}` | A version's scorecard, over all its messages on file (reference apps: last 7 days), with every version of the app listed at the bottom. Hover any underlined field for an explanation and breakdown. Old `/card/{app_id}/{days}` links redirect here. |
+| `/card/{app_id}?v={version}` | A version's scorecard, over all its messages on file (reference apps: last 7 days), with every version of the app listed at the bottom. Hover any underlined field for an explanation and breakdown. `?v=*` shows all versions together. Old `/card/{app_id}/{days}` links redirect here. |
 | `/about`, `/about/{layer}` | How scoring works, and a plain-English list of what each layer checks (built from `config/`, so it can't drift) |
+| `/about/technical` | Exactly what each rule checks, with a failing and a passing example |
 
 Logo and favicons are in `src/eddn_validator/static/`; `logo.svg` is the source,
 and the PNGs were rendered from it.
 Configuration lives in `config/`:
 
 - `rules.yaml`: documented EDDN rules
+- `rule_details.yaml`: what each rule checks, with examples (the technical page)
 - `scoring.yaml`: weights, thresholds and value checks
 - `reference_apps.yaml`: the reference apps
 - `retention.yaml`: retention limits
@@ -38,16 +41,24 @@ Changing a config file needs a rebuild (`compose up -d --build`).
 
 ## Setup
 
-1. Copy `.env.example` to `.env` and fill it in.
+You need an existing PostgreSQL server, version 14 or later, with about 650 GB
+free for six months of traffic.
+
+1. Copy `.env.example` to `.env` and fill it in. Set `DISK_PROBE_DIR` to an empty
+   directory on the drive that holds the Postgres data.
 2. Create a Docker context for the host, once:
    `docker context create dockerhost --docker host=ssh://user@your-docker-host`
 3. Create the roles and database, once:
    `docker --context dockerhost compose run --rm --build migrate bootstrap`
 4. Start the stack:
    `docker --context dockerhost compose up -d --build`
+5. Build the indexes added after launch, once:
+   `docker --context dockerhost compose run --rm --no-deps migrate create-indexes`
 
-To deploy changes, run step 4 again. Only containers whose image or
-configuration changed are restarted.
+To deploy changes, run step 4 again. All services share one image, so this also
+restarts the listener after any code change, which loses a few seconds of
+traffic. To deploy one service and leave the rest running:
+`docker --context dockerhost compose up -d --build --no-deps web`
 
 Logs: `docker --context dockerhost compose logs -f listener worker`
 
@@ -61,9 +72,11 @@ Logs: `docker --context dockerhost compose logs -f listener worker`
 | `migrate` | Applies pending migrations and creates upcoming daily partitions |
 | `listener [--dry-run] [--seconds N]` | Subscribes to the relay and stores messages |
 | `worker [--once JOB]` | Runs the scheduled jobs: `partitions`, `releases`, `retention`, `pairing`, `bad_data`, `profiles`, `scorecards`, `all_versions`, `analyze`, `outrider_days` |
-| `import-archive [--since D] [--until D] [--workers N] [--reference]` | Imports history from the EDDN archive at edgalaxydata.space (default: last 180 days to yesterday). Resumable, and only fills gaps in the data already held. |
+| `import-archive [--since D] [--until D] [--workers N] [--reference]` | Imports history from the EDDN archive at edgalaxydata.space (default: last 180 days to yesterday). Resumable. Adds only history from before the live listener started. See below before using `--reference`. |
 | `import-sqlite PATH` | Imports the earlier listener's `eddn.sqlite` (resumable; progress kept in `sqlite_imports`) |
 | `web [--port N]` | Serves the public scorecard site |
+| `outrider-web` | Serves the private ED Outrider usage page |
+| `mark-mine` | Marks your own uploads for the Outrider page. Run it on the PC that sends to EDDN, not in Docker. |
 | `scorecard APP VERSION` | Scores one app version now and prints a text summary |
 | `pair-backlog` | Pairs every unpaired message now, without the worker's per-run time limit. Waits for the worker's pairing lock instead of exiting. |
 | `backfill-station-systems` | Fills in which star system each known station is in, from all stored reference-app docking and location messages |
@@ -72,7 +85,7 @@ Logs: `docker --context dockerhost compose logs -f listener worker`
 | `import-missing-facts --since D --until D [--workers N]` | Reads older archive days and stores reference facts only for places other apps report and no reference fact covers (live game only); then re-pairs, pins, rebuilds other apps' cards and measures the pairing gap (DESIGN §24) |
 | `pin-facts` | Pins every fact that other apps' messages on file refer to, so retention keeps it |
 | `followups [--from STEP]` | The one-off backfill follow-up job (DESIGN §21–25); `--from` resumes at a step: wait, backfill, import-13, repair, rebuild, measure, import-14, final |
-| `scan-bad-data [--restart]` | Checks every message not yet checked for bad data now (DESIGN §39). `--restart` counts all history again, after changing a rule with a `bad_data` label. |
+| `scan-bad-data [--restart]` | Checks other apps' messages not yet checked for bad data now (DESIGN §39). `--restart` counts all history again, after changing a rule with a `bad_data` label; then run `rebuild-cards`. |
 | `rebuild-cards` | Rebuilds every scorecard except the reference apps', which the worker refreshes hourly |
 | `rules-report [--hours N] [--app TEXT]` | Documented-rule findings per app over recent traffic |
 
@@ -84,14 +97,19 @@ Any command can run outside Docker with `--env-file .env`, e.g.
 `import-archive` streams the daily files from https://edgalaxydata.space/EDDN/:
 
 - **Non-reference apps:** messages are stored like live traffic.
-- **Reference apps:** only their system, body and station facts are kept, for pairing. Retention would delete their messages straight away.
-- **Re-running:** finished files are skipped and only data that's missing is added, so it's safe to run again, e.g. the next day for the newest file.
-- **Pairing:** paused while an import runs.
+- **Reference apps:** only their system, body and station facts are kept, for pairing. Importing their messages takes the second pass below.
+- **What it adds:** only history from before the live listener started. Later outages are not filled.
+- **Re-running:** finished files are skipped, so it's safe to run again.
+- **Paused meanwhile:** pairing during the first pass, and bad-data checks during both.
 
-A second pass, `import-archive --reference --until <yesterday or earlier>`, stores
-the reference apps' own messages for those days as well. It replaces whatever
-partial reference-app data is held for them, and can be resumed. Afterwards,
-`pair-backlog` pairs all the imported history in one go.
+A second pass, `import-archive --reference --since <day> --until <day>`, stores
+the reference apps' own messages for those days. **It first deletes the ones the
+listener stored for them**, so always give `--until`, at least three days ago (a
+day's files appear about a day after it ends). It is only needed for days the
+listener missed or only partly covered, and can be resumed.
+
+Afterwards, `pair-backlog` pairs all the imported history in one go, and
+`scan-bad-data` checks it for bad data.
 
 Run it on the Docker host as a one-off container:
 

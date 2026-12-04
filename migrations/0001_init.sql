@@ -48,7 +48,7 @@ CREATE TABLE messages (
     is_test          boolean     NOT NULL,   -- $schemaRef ends in /test
     event            text,
     event_type       text        NOT NULL,   -- journal/1:FSDJump, commodity/3, ...
-    subtype          text,                   -- filled by later phases
+    subtype          text,                   -- never filled
     branch           text        NOT NULL,   -- live / legacy / unknown
     source           text        NOT NULL,   -- journal / capi
     game_version     text,                   -- NULL = header key absent

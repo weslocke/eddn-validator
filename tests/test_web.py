@@ -136,7 +136,7 @@ def test_card_has_hover_breakdowns(monkeypatch):
     assert "<strong>1.0</strong>" in versions and "(this card)" in versions
     assert "no scorecard" in versions and "0.9&lt;b&gt;" in versions
     assert r.text.count("data-tip=") > 40
-    assert "GEN-033 error 2.5%" in r.text                       # rules breakdown
+    assert "GEN-033 serious 2.5%" in r.text                       # rules breakdown
     assert "System name and position: 100 matched, 4 disagree" in r.text   # pairing breakdown
     assert "Rules 80 × 30%" in r.text                           # score composition
     assert "<b>x</b>" not in r.text                              # sender text still escaped

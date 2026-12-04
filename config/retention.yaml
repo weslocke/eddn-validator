@@ -1,11 +1,12 @@
-# Retention rules, applied hourly by the worker. See docs/DESIGN.md §5.2.
+# Retention rules, applied hourly by the worker. See docs/DESIGN.md §15 and §25.
 #
 # Every message, reference apps included, is kept for max_age_days (whole daily
 # partitions are dropped). Changed 2026-10-14: reference-app messages used to be
 # cut to the newest 3000 per event type; they are now kept in full so that facts,
 # profiles and rules can be rebuilt from history at any time.
 
-# Everything is dropped after this many days.
+# Everything is dropped after this many days: messages, statistics, pairing results, bad-data
+# counts and facts. Facts pinned because other apps' messages refer to them are kept.
 max_age_days: 183
 
 # Size guard (changed 2026-10-14). The owner's rule is to keep at least 50 GB free

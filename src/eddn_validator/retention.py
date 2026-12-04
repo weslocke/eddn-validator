@@ -1,4 +1,4 @@
-"""Hourly retention (docs/DESIGN.md §5.2, config/retention.yaml).
+"""Hourly retention (docs/DESIGN.md §15, §25, config/retention.yaml).
 
 Every message is kept for max_age_days; expired daily partitions are dropped.
 A size guard removes the reference apps' oldest messages when the database drive runs

@@ -8,17 +8,16 @@ in memory; nothing is written to disk.
 What is kept:
   * messages from non-reference applications, stored like live traffic;
   * from reference applications, only their static facts (systems, bodies,
-    stations) for pairing: their messages themselves would be removed again at
-    once by retention (newest 3000 per event type).
+    stations) for pairing. The second pass (--reference) stores their messages.
 
 Only gaps in the data already held are filled: everything before the first
 stored message, and the stretch between the earlier listener narrowing to ED
 Outrider only and the live listener starting (minus ED Outrider, already held).
 
 Each file is imported in one transaction and recorded in archive_imports, so a
-re-run skips finished files and redoes an interrupted one. While an import runs
-the pairing job pauses (job_state 'archive_import_heartbeat'); during the second
-(reference) pass only the size guard pauses ('archive_reference_heartbeat').
+re-run skips finished files and redoes an interrupted one. The first pass pauses pairing,
+bad-data checks and the size guard (job_state 'archive_import_heartbeat'); the second
+(reference) pass pauses bad-data checks and the size guard ('archive_reference_heartbeat').
 """
 
 from __future__ import annotations
@@ -54,8 +53,8 @@ FACT_CATEGORIES = {"Journal.FSDJump", "Journal.Location", "Journal.CarrierJump",
                    "Journal.Scan", "Journal.Docked"}
 FACTS_FLUSH = 50_000
 REFERENCE_CHUNK = 20_000   # rows per COPY in reference mode (big files stay in bounded memory)
-HEARTBEAT = "archive_import_heartbeat"            # first pass: pauses pairing and the size guard
-REFERENCE_HEARTBEAT = "archive_reference_heartbeat"  # second pass: pauses only the size guard
+HEARTBEAT = "archive_import_heartbeat"            # first pass: pauses pairing, bad data and the size guard
+REFERENCE_HEARTBEAT = "archive_reference_heartbeat"  # second pass: pauses bad data and the size guard
 USER_AGENT = "eddn-validator archive import (https://github.com/EDCD/EDDN consumer)"
 
 
@@ -392,9 +391,9 @@ def import_archive(settings: Settings, since: date, until: date, workers: int = 
         table = "archive_reference_imports" if reference else "archive_imports"
         done = {r[0] for r in conn.execute(f"SELECT url FROM {table}")}
         if reference:
-            # The reference apps' messages held for these days are partial (they used to be
-            # cut to the newest 3000 per event type); the archive has them all. Remove the
-            # partial ones first. Rows this mode imported (received_at = gw_ts) are kept,
+            # The listener's copies for these days are replaced by the archive's. (They are partial
+            # only before 2026-10-14, when they were cut to the newest 3000 per event type.) Remove
+            # them first. Rows this mode imported (received_at = gw_ts) are kept,
             # so a re-run resumes instead of starting over.
             lo = datetime.combine(since, datetime.min.time(), timezone.utc)
             hi = datetime.combine(until + timedelta(days=1), datetime.min.time(), timezone.utc)

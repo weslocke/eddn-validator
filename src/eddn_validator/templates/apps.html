@@ -12,8 +12,8 @@
 {% endblock %}
 {% block content %}
 <h1>All applications</h1>
-<p class="sub">Every application seen on EDDN in the data held ({{ apps | length }}), A–Z, with its grade and score: for an app with several versions on file, the grade of all its versions scored together (the
-current version's grade is shown beneath); otherwise the newest version that sent enough messages to be graded.
+<p class="sub">Every application seen on EDDN in the data held ({{ apps | length }}), A–Z, with its grade and score: for an app with several versions on file (reference apps excepted), the grade of all its versions scored together (the
+newest graded version's grade is shown beneath); otherwise the newest version that sent enough messages to be graded.
 Each name opens that scorecard.</p>
 <div class="panel">
   <ul class="apps">
@@ -42,7 +42,7 @@ Each name opens that scorecard.</p>
         </span>
         {% endif %}
       </span>
-      <span class="meta">{% if a.all %}grade for all versions{% if a.version is not none and a.grade %} · current {{ a.version }}: {{ a.grade }} {{ "%.1f" | format(a.score) }}{% endif %} · {% endif %}last seen {{ a.last_seen | when }}{% if a.version is not none %}{% if a.version != a.current and a.current_on_file %} · newest {{ a.current }} not graded yet{% endif %}{% elif a.recent %} · scorecard pending (within the hour){% else %} · no scorecard (no messages left on file){% endif %}</span>
+      <span class="meta">{% if a.all %}grade for all versions{% if a.version is not none and a.grade %} · newest graded {{ a.version }}: {{ a.grade }} {{ "%.1f" | format(a.score) }}{% endif %} · {% endif %}last seen {{ a.last_seen | when }}{% if a.version is not none %}{% if a.version != a.current and a.current_on_file %} · newest {{ a.current }} not graded yet{% endif %}{% elif a.recent %} · scorecard pending (within the hour){% else %} · no scorecard (no messages left on file){% endif %}</span>
     </li>
   {% endfor %}
   </ul>

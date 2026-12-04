@@ -1,4 +1,4 @@
-"""Reference versions from the GitHub releases of the big three (docs/DESIGN.md §9).
+"""Reference versions from the GitHub releases of the reference apps (docs/DESIGN.md §9).
 
 Only release objects count: tags without a release (e.g. the withdrawn
 EDDiscovery 19.1.7), drafts and pre-releases are ignored.

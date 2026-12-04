@@ -1,15 +1,12 @@
 """Unattended follow-up work after the 2026-10 history backfill, run once in its own container.
 
-1. Wait for the running archive import and pair-backlog to finish (their database sessions
-   are gone).
-2. Fill station systems, mark every scorecard due, and report the database size.
-2b. Re-pair all history so station results include the station's system (repair_stations).
-3. For each day still to import (2026-10-13 and -14): wait until edgalaxydata.space has
-   published that day's files, then run the gap-filling pass and the reference pass.
-4. Pair the newly imported days, mark scorecards due again.
-5. Measure the pairing gap: of other apps' reports that name a system, body or station, how
-   many have no reference-app fact to compare with. That decides whether a further six months
-   of reference facts is worth importing; nothing is imported here.
+The steps, in order (STEPS): wait for the running import and pair-backlog; fill station systems
+and mark scorecards due; import 2026-10-13; re-pair station history; rebuild other apps' cards;
+measure the pairing gap (how many of other apps' reports have no reference fact); import
+2026-10-14; pair and rescore.
+
+The job itself is finished, but rebuild_other_cards (the rebuild-cards command) and measure_gap
+(import-missing-facts) are still used.
 
 Progress and the final report go to the container's log: `docker logs eddn-validator-followups`.
 """

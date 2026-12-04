@@ -1,6 +1,6 @@
 # EDDN Validator: design
 
-Status: **built and deployed**, 2026-10-13; last updated 2026-10-14. All six phases are done. §21 replaces the per-range scorecards described below with one card per version. §14–§16 list where the build differs from the plan below, decided while calibrating against real traffic. §17–§20 cover the data-integrity checks, the indexes added for the history import, the code-review fixes and the later site pages.
+Status: **built and deployed**, 2026-10-13; last updated 2026-12-04. §1–§13 are the original plan; where a later section differs, the later one is right. Main changes: retention §15, §24, §25; rules §16, §17, §27–§30, §33, §36, §39; pairing §17, §22, §28, §33–§35; scoring §14, §22, §31; one card per version §21, plus all-versions cards §37; site §20, §26, §32; Outrider page §38; bad-data list §39.
 
 Research inputs, all in `docs/research/` (working notes, kept out of the public repository):
 
@@ -12,7 +12,7 @@ Research inputs, all in `docs/research/` (working notes, kept out of the public 
 
 ## 1. Goal
 
-When a developer of a new EDDN sender (or anyone else) picks an application, a version and a time range on a web page, the page shows a scorecard. The scorecard says how closely that application's EDDN output matches what the reference applications send. It also lists the documented EDDN rules the application breaks and how the application behaves on the network.
+When a developer of a new EDDN sender (or anyone else) picks an application and a version on a web page, the page shows a scorecard. The scorecard says how closely that application's EDDN output matches what the reference applications send. It also lists the documented EDDN rules the application breaks and how the application behaves on the network.
 
 **Reference applications** ("the big four", originally the big three). Each one is a separate reference pool:
 
@@ -25,7 +25,7 @@ When a developer of a new EDDN sender (or anyone else) picks an application, a v
 
 Constraints:
 
-- The web page is read-only. Its only inputs are the application, the version and one of the fixed ranges.
+- The web page is read-only. Its only inputs are the application and the version.
 - The database account the web side uses has SELECT permission only.
 - Scorecards can be shared by URL, and their results are cached.
 
@@ -90,10 +90,10 @@ These findings shape the rest of the design:
 └─────────────────────────────────────┘                   rate limit, cache)
 ```
 
-There are three processes in one Python package, `eddn_validator`.
+Everything runs in Docker (§10), not systemd. There are four processes in one Python package, `eddn_validator`: the three above and `outrider`, the private ED Outrider page (§38).
 
 - **The web process only reads finished scorecards.** It does no scoring, so it does almost no work for each request and has no expensive endpoint that could be abused.
-- **All scoring happens in the worker.** The worker precomputes a scorecard for every active app version and range.
+- **All scoring happens in the worker.** The worker precomputes a scorecard for every active app version.
 
 Stack:
 
@@ -118,10 +118,10 @@ Stack:
    - `branch`: `live`, `legacy` or `unknown`, from `gameversion` (see §2.8)
    - `source`: `journal` or `capi`, from a `CAPI-*` `gameversion`. This applies to commodity, outfitting and shipyard.
    - `app_id`, from `softwareName`
-   - `is_big3`: true if `softwareName` is one of the four reference names
+   - `is_big3`: true if `softwareName` is one of the five reference names
    - `msg_ts` (`message.timestamp`) and `gw_ts` (`header.gatewayTimestamp`)
    - `subtype` (§6.2)
-   - `content_hash`: sha256 of the canonical JSON of `$schemaRef` and `message`, after dropping fields that legitimately vary between re-sends. This is used for the duplicate check.
+   - `content_hash`: sha256 of the canonical JSON of `$schemaRef` and `message`. This is used for the duplicate check.
 3. **Per-message analysis** (field paths and documented-rule findings) is **not** stored. The scorer derives both from `payload` when it builds a card. This keeps rows small, and means changing a rule never requires a backfill.
    - Field paths are normalised: arrays become `[]`, and numeric object keys become `{n}`. Examples: `Factions[].ActiveStates[].State:string` and `StarPos[]:number`.
    - The per-message rules are the ones in `eddn-schemas.md` §23.
@@ -131,7 +131,7 @@ Strings from EDDN (`softwareName`, `softwareVersion` and every message field) ar
 
 - They are stored as-is.
 - They are length-capped in the indexed columns: 128 characters for the name, 64 for the version.
-- They are only ever rendered with escaping (§9).
+- They are only ever rendered with escaping (§8).
 
 ---
 
@@ -143,8 +143,8 @@ Strings from EDDN (`softwareName`, `softwareVersion` and every message field) ar
 |---|---|---|
 | `messages` | Every relayed message. Partitioned **by day** on `gw_ts`. | `id`, `gw_ts`, `received_at`, `msg_ts`, `app_id`, `software_version`, `schema_ref`, `schema_name`, `is_test`, `event`, `event_type`, `subtype`, `branch`, `source`, `game_version`, `game_build`, `is_big3`, `content_hash`, `payload jsonb` (the full envelope, as relayed) |
 | `apps` | One row per distinct `softwareName` | `id`, `software_name`, `ref_group` (`EDMC`/`EDDiscovery`/`EDDLite`/null), `first_seen`, `last_seen` |
-| `app_versions` | One row per app and version | `app_id`, `version`, `first_seen`, `last_seen`, `msg_count`, `is_reference` (maintained by the GitHub poll) |
-| `ref_versions` | GitHub releases of the reference apps | `ref_group`, `tag`, `version` (mapped to header format), `published_at`, `prerelease` |
+| `app_versions` | One row per app and version | `app_id`, `version`, `first_seen`, `last_seen`, `msg_count` |
+| `ref_versions` | GitHub releases of the reference apps | `ref_group`, `tag`, `version` (mapped to header format), `published_at` |
 | `facts_system` | Static system facts from reference apps | `system_address` PK, `star_system`, `star_pos`, `obs_count`, `conflict` bool, `last_seen` |
 | `facts_body` | Static body facts from reference `Scan` messages | (`system_address`, `body_id`) PK, `body_name`, `static jsonb`, `obs_count`, `conflict`, `last_seen` |
 | `facts_station` | Station facts | `market_id` PK, `station_name`, `station_type`, `star_system`, `system_address`, `system_seen`, `last_seen` (system columns added in migration 0008, §17) |
@@ -153,7 +153,11 @@ Strings from EDDN (`softwareName`, `softwareVersion` and every message field) ar
 | `ref_profiles` | Reference statistics per bucket | (`event_type`, `subtype`, `branch`, `ref_group`) → `profile jsonb` |
 | `scorecards` | Finished scorecards | (`app_id`, `version`, `range_days`) → `computed_at`, `card jsonb` |
 
+The current schema is in `migrations/`.
+
 ### 5.2 Retention (hourly job)
+
+*Superseded by §15, §24 and §25: every message is kept for 183 days.*
 
 | Data | Rule |
 |---|---|
@@ -164,7 +168,7 @@ Strings from EDDN (`softwareName`, `softwareVersion` and every message field) ar
 | `facts_market` | Kept for 2 hours (it only serves the pairing window) |
 | `scorecards` | Deleted when the app version has had no messages in 180 days |
 
-Disk use is measured during Phase 1 (§11) before it's needed. The `/stats` view in the worker log reports bytes per day per table.
+Disk use is measured during Phase 1 (§11) before it's needed.
 
 ---
 
@@ -179,13 +183,13 @@ The rules are kept in `config/rules.yaml`. Each one has an ID, the schemas it ap
   - GEN-001 and GEN-002: `gameversion` or `gamebuild` missing.
   - GEN-004: the CAPI endpoint does not match the schema.
   - GEN-025 and GEN-026: `odyssey` sent with a Legacy version, or `odyssey:true` with `horizons:false`.
-  - COM-001, COM-002, COM-003, COM-007, OUT-001, CDX-001, CDX-002, FSD-001, APS-001, FCC-001 to FCC-004, and others.
+  - COM-001, COM-002, COM-003, COM-007, OUT-001, CDX-001, FSD-001, APS-001, FCC-001 to FCC-004, and others.
   - GEN-030, `StarPos` inside the `SystemAddress` id64 cube (§6.5).
   - JNL-001, CodexEntry sent on journal/1.
-- **Reference-fact** checks are evaluated by the pairing job (§6.4). GEN-031 is one: name, address and position disagree with known system facts.
+- **Reference-fact** checks are evaluated by the pairing job (§6.4). They are reported as pairing disagreements, not as documented rules.
 - **Behavioural** checks are evaluated by the scorer over the whole sample (§6.6).
 
-Rules with no reliable check (for example the CAPI lag check, or OUT-002, which needs a curated SKU list) are documented in the YAML but disabled until a check exists.
+Rules with no reliable check (for example CDX-002) are documented in the YAML but disabled until a check exists.
 
 ### 6.1a Schemas the design doesn't know about
 
@@ -193,11 +197,11 @@ EDDN keeps adding schemas. For example, `scanorganic/1` and `outfitting/3` have 
 
 - **Sent by any reference app:** the schema is taken as valid. It becomes a normal event type with reference profiles, and is scored like the rest. Only the generic per-message rules apply until it has its own documented rules (GEN-020 `_Localised`, GEN-030 id64, timestamps, `gameversion`, and so on).
 - **Seen only from non-reference apps:** the schema is flagged as **"Unrecognised schema: not sent by any reference app"**, a warning shown on the scorecard. The messages are still checked against the generic rules, but there's no reference to compare structure or values against.
-- **Seen from no one until now:** the scorecard and the worker log say so, as a prompt to add documented rules for it to `config/rules.yaml`.
+- **Seen from no one until now:** the scorecard says so, as a prompt to add documented rules for it to `config/rules.yaml`.
 
 ### 6.2 Buckets and subtypes
 
-Comparisons are made within a **bucket**, which is (`event_type`, `subtype`, `branch`). Subtypes are defined in `config/subtypes.yaml` as simple predicates. The initial set:
+Comparisons are made within a **bucket**, which is (`event_type`, `subtype`, `branch`). Subtypes are defined in `subtypes.py` as simple predicates. The initial set:
 
 | event_type | Subtypes |
 |---|---|
@@ -237,7 +241,7 @@ How each class is scored against the app under test:
 - **Numbers:** min, max, p1 and p99, whether values are integral, and decimal precision.
 - **Arrays:** length distribution.
 
-Checks on the app's values:
+Checks on the app's values (severities as changed in §14 and §22):
 
 | Check | Severity | Notes |
 |---|---|---|
@@ -248,20 +252,22 @@ Checks on the app's values:
 
 ### 6.4 Layer 4: same-object pairing
 
+*Later changes: §17, §22, §28 and §33–§35.*
+
 Big-three messages roll out of retention within hours, so pairing cannot wait until scorecard time.
 
 - **Facts.** The worker runs every 5 minutes. It updates the `facts_*` tables from new reference-app messages, and keeps observation counts. A fact on which two reference apps disagree is marked `conflict` and not used.
-- **Pairing.** In the same run, the worker pairs non-reference messages that are 10 to 70 minutes old with the facts. Waiting 10 minutes means the reference side has had time to arrive, even if the new app reported first. Results go to `pair_results`.
+- **Pairing.** In the same run, the worker pairs non-reference messages that are over 10 minutes old with the facts. Waiting 10 minutes means the reference side has had time to arrive, even if the new app reported first. Results go to `pair_results`.
 
-The fields compared are configured in `config/pairing.yaml`. **Only static fields are compared**:
+The fields compared are defined in `facts.py` and `pairing.py`. **Only static fields are compared**:
 
 | Pair kind | Key | Compared |
 |---|---|---|
 | system | `SystemAddress` | `StarSystem`/`System`/`SystemName`, and `StarPos` (exact on the 1/32 ly grid) |
-| body | (`SystemAddress`, `BodyID`) | `BodyName`, `StarType`/`PlanetClass`, `MassEM`/`StellarMass`, `Radius`, `SurfaceGravity`, `Atmosphere*`, `Composition`, `Materials`, `Rings`, `RotationPeriod`, `AxialTilt`, `SemiMajorAxis`, `Eccentricity`, `OrbitalInclination`, `Periapsis`, `OrbitalPeriod`, `TidalLock`, `Landable`, `Volcanism`, `TerraformState`. Floats use a relative tolerance of 1e-9. **Excluded, because they change over time:** `MeanAnomaly`, `DistanceFromArrivalLS`, `WasDiscovered`, `WasMapped`, `WasFootfalled`. |
+| body | (`SystemAddress`, `BodyID`) | `BodyName`, `StarType`/`PlanetClass`, `MassEM`/`StellarMass`, `Radius`, `SurfaceGravity`, `Atmosphere*`, `Composition`, `Materials`, `Rings`, `RotationPeriod`, `AxialTilt`, `SemiMajorAxis`, `Eccentricity`, `OrbitalInclination`, `Periapsis`, `OrbitalPeriod`, `TidalLock`, `Landable`, `Volcanism`, `TerraformState`. Floats use a relative tolerance of 1e-6. **Excluded, because they change over time:** `MeanAnomaly`, `DistanceFromArrivalLS`, `WasDiscovered`, `WasMapped`, `WasFootfalled`. |
 | station | `MarketID` | `StationName`, `StationType` (case-insensitive), and the star system it is in, for stations that don't move (§17) |
 | market | `marketId` within ±5 min, same `source` | commodity name set (case-insensitive) and buy/sell prices. These are **soft**: they're reported, but weighted lower, because a market can tick between two players' snapshots. |
-| navroute hop | each `Route[]` `SystemAddress` | name, `StarPos`, `StarClass` against `facts_system` and the star facts |
+| navroute hop | each `Route[]` `SystemAddress` | name and `StarPos` against `facts_system` |
 
 Faction and BGS pairing (influence and states within the same tick) is deferred: tick detection is unreliable. See §12.
 
@@ -273,7 +279,7 @@ Before this check is turned on, the decoder is **validated against `facts_system
 
 ### 6.6 Layer 5: behaviour
 
-All behaviour figures are computed for the app's sample and for the reference apps over the same window. **Only the excess over the worst reference app's rate is penalised.**
+All behaviour figures are computed for the app's sample and for the reference apps over the last 2 days. **Only the excess over the worst reference app's rate is penalised.**
 
 **EDO Materials Helper is left out of the stale and duplicate baselines** (decided 2026-10-13). It re-sends the newest journal with no age limit on every start-up, so its stale rate would make the baseline far too lenient. It still counts as a reference for structure, values, schemas and pairing.
 
@@ -283,11 +289,13 @@ All behaviour figures are computed for the app's sample and for the reference ap
 | Stale | `gw_ts − msg_ts` > 1 h (with distribution buckets: 5 min / 1 h / 24 h / older) |
 | Clock skew / fake `Z` | `msg_ts > gw_ts + 5 min`. Offsets close to a whole number of hours are flagged separately as a probable local time labelled UTC (GEN-022). |
 | Bursts | More than N messages of one event_type in one second from the same app and version (a sign of journal replay) |
-| Unbatched FSS signals | FSD-002: runs of one-signal `fsssignaldiscovered` messages for the same system within a second |
+| Unbatched FSS signals (not built) | FSD-002: runs of one-signal `fsssignaldiscovered` messages for the same system within a second |
 | Legacy and beta leakage | The game-version panel (§7) counts and shows Legacy data, beta builds on live schemas (GEN-014), and missing `gameversion` |
-| Out-of-order location context | Low weight. Messages that claim a system the same app's preceding FSDJump (within seconds) didn't report. This is loose, because uploaders cannot be told apart. |
+| Out-of-order location context (not built) | Low weight. Messages that claim a system the same app's preceding FSDJump (within seconds) didn't report. This is loose, because uploaders cannot be told apart. |
 
 ### 6.7 Sampling and confidence
+
+*The confidence ramp is now smooth (§31), and a card covers one version, with no ranges (§21).*
 
 - **Scoring sample:** the newest **5000** messages per (`event_type`, `subtype`) for the selected app version, within the range. Counts and behaviour rates always use the **full** range.
 - **Confidence:**
@@ -298,6 +306,8 @@ All behaviour figures are computed for the app's sample and for the reference ap
 - **Exception:** documented-rule failures are always listed, however small the sample.
 
 ### 6.8 Scoring
+
+*Weights and the grade changed in §14.*
 
 **Bucket score** (0–100) is a weighted mean of the layers that have data. Weights are configurable in `config/scoring.yaml`, and when a layer has no data the remaining weights are rescaled:
 
@@ -326,6 +336,8 @@ This lets a developer see straight away whether the gap is deliberate or a bug.
 
 ## 7. Scorecard contents
 
+*Later changes: §21, §31, §32, §37 and §39.*
+
 ```
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ MyNewTool 0.4.2            Range: 7 days   Computed: 2026-10-13 14:05 UTC     │
@@ -352,13 +364,15 @@ Each event type expands to show:
 - **Value findings:** type mismatches, values outside an enum (with case notes), and out-of-range values.
 - **Pairing:** the number of objects paired, the agreement rate, and the fields that disagree most.
 - **Behaviour:** duplicate, stale, skew and burst rates against the reference baseline.
-- **Examples:** up to 3 offending messages per finding, as escaped JSON. `uploaderID` is already a hash from the relay. See Q3.
+- **Examples:** up to 2 offending messages per rule and 3 per pairing disagreement, as escaped JSON. `uploaderID` is already a hash from the relay. See Q3.
 
 Versions are never mixed. The version dropdown lists the app's versions newest-first by `last_seen`, with message counts.
 
 ---
 
 ## 8. Web
+
+*Later changes: §21, §37 and §38. The web role also reads `ref_profiles` (§29).*
 
 - **Pages:**
   - `GET /` shows the picker.
@@ -399,8 +413,8 @@ Releases API objects only. A tag without a release, such as the withdrawn EDD 19
 
 **Residual risk:** anyone can send messages claiming to be `EDDiscovery 19.1.11.0`. The defences are:
 
-- Reference profiles use robust statistics (percentiles, 95% presence thresholds).
-- Facts need agreement, and conflicting facts are dropped.
+- Reference profiles use presence thresholds (95%) and the minimum and maximum of each value.
+- One report creates a fact, and conflicting facts are dropped.
 - Neither defence is proof against a determined forger. This is accepted for now.
 
 ---
@@ -415,16 +429,16 @@ Releases API objects only. A tag without a release, such as the withdrawn EDD 19
 - **Deploying from the dev machine:**
   - Use a Docker context over SSH: `docker context create dockerhost --docker host=ssh://user@your-docker-host`.
   - Then `docker --context dockerhost compose up -d --build`. This sends the local source to the server, builds there, and restarts only the services whose image or configuration changed.
-  - A web or worker deploy never interrupts the listener.
+  - All services share one image, so this also restarts the listener after any code change. Deploy one service with `up -d --build --no-deps web`.
   - Restarting the listener loses a few seconds of relay traffic, because the relay doesn't replay.
 - **Root disk:** the server's root filesystem is nearly full, and Docker images and logs live there. So:
   - containers use `json-file` logging with `max-size`/`max-file`;
   - old images are pruned after deploys;
   - nothing large is written inside containers.
-- The systemd notes below apply only if Docker is ever dropped.
+- The systemd notes below apply only if Docker is ever dropped. The only units that exist are the `mark-mine` timer's.
 - **Configuration:**
-  - `.env` holds the DSNs (`DATABASE_URL_RW` and `DATABASE_URL_RO`), the relay URL and an optional `GITHUB_TOKEN`. `.env.example` is committed, and `.env` is git-ignored.
-  - `config/*.yaml` holds the rules, subtypes, pairing, scoring and reference apps.
+  - `.env` holds the Postgres address and passwords (`PGHOST`, `EDDN_APP_PASSWORD`, `EDDN_RO_PASSWORD` and so on), the relay URL and an optional `GITHUB_TOKEN`. `.env.example` is committed, and `.env` is git-ignored.
+  - `config/*.yaml` holds the rules, their details, scoring, retention and reference apps.
 - **Database roles:**
   - `eddn_app` owns the database. The migrations, listener and worker use it. A separate read-write role would add nothing, because the worker needs DDL anyway for partition maintenance.
   - `eddn_ro` is the web role, with SELECT on the scorecard and app tables only.
@@ -435,7 +449,7 @@ Releases API objects only. A tag without a release, such as the withdrawn EDD 19
   - The code also runs on 3.14.
   - The test host has system Python 3.10.12, which reached end of life in October 2026. That interpreter is not touched. `uv python install 3.11` puts a managed interpreter in user space, and `uv sync` builds the venv from it. The systemd units point at the venv's Python, so no system Python upgrade is needed.
 
-Planned layout:
+Planned layout (the package was built flat, with no subfolders, and without `subtypes.yaml` or `pairing.yaml`):
 
 ```
 pyproject.toml  .env.example  .gitignore
@@ -459,7 +473,7 @@ docs/
 | Phase | Deliverable | Why this order |
 |---|---|---|
 | 1 | Schema and migrations, the listener, retention, and `apps`/`app_versions`. Run it continuously. | Reference profiles need data, and the less common event types (dockingdenied, fcmaterials and so on) take days to build up. Also measures volume and disk use. |
-| 2 | The GitHub poll and the rules engine (per-message `findings` at ingest), with unit tests against the EDDN repo fixtures | Pure functions, easy to test |
+| 2 | The GitHub poll and the rules engine (findings worked out when scoring, not at ingest), with unit tests against the EDDN repo fixtures | Pure functions, easy to test |
 | 3 | Reference profiles, facts and pairing, and id64 validation | Needs Phase 1 data |
 | 4 | The scorer and `scorecards`, plus a CLI to print a scorecard | Lets the scoring be tuned before any UI exists |
 | 5 | The web UI | |
@@ -473,8 +487,8 @@ docs/
 - Trend view: a version's score over time, or between versions.
 - Self-test: a sender submits to `/test` and gets a card within minutes. This mostly works already, since `/test` traffic is stored and scored.
 - A curated SKU and module list for OUT-002, and a ship list for SHP-001.
-- Watching for `outfitting/3` going live (it is currently master-only in the EDDN repo).
-- **Older reference facts.** Pairing can only check places a reference app has reported within the six-month window. If that gap turns out to matter, import only the reference apps' system, body and station facts (no messages) from older edgalaxydata.space archives. Measure first: how many other-app reports go unpaired because no reference fact exists.
+- `outfitting/3` is live (its schema file is still master-only in the EDDN repo).
+- **Older reference facts (done, §24).** Pairing can only check places a reference app has reported within the six-month window. If that gap turns out to matter, import only the reference apps' system, body and station facts (no messages) from older edgalaxydata.space archives. Measure first: how many other-app reports go unpaired because no reference fact exists.
 - **External reference data was considered and dropped (2026-10-14).** Spansh is built from the same EDDN feed with looser filtering than the reference-app rule used here, so it would add little and could be circular, checking an app against its own earlier reports. Generated system names are already covered by the system-ID checks (§17). EDSM is never used: it imports EDDN data without filtering.
 
 ---
@@ -482,8 +496,8 @@ docs/
 ## 13. Open questions
 
 - **Q1: Coverage in the grade?** *Decided:* not counted in the grade, but shown prominently with reference counts (§6.8).
-- **Q2: Old and beta versions of the big three.** *Decided:* keep the newest 5000 per (app, version, `event_type`, `branch`).
-- **Q3: Example messages on the scorecard.** *Decided:* yes, up to 3 per finding.
+- **Q2: Old and beta versions of the big three.** *Decided:* keep the newest 5000 per (app, version, `event_type`, `branch`). Superseded by §15.
+- **Q3: Example messages on the scorecard.** *Decided:* yes, up to 2 per rule and 3 per pairing disagreement.
 - **Q4: Where the listener runs.** *Decided:* Docker on the home server, the same host as Postgres.
 
 ---
@@ -511,11 +525,11 @@ These changes to the plan above came from scoring real apps and checking every s
 
 **Behaviour**
 - **Baselines are per event type.** For example, about 15% of `fssallbodiesfound` messages are duplicates for every app.
-- **EDO Materials Helper is left out of the stale and duplicate baselines.**
+- **EDO Materials Helper is left out of all behaviour baselines.**
 
 **Scoring**
 - **Pairing weight raised from 10 to 20** (rules 30, fields 20, values 20, pairing 20, behaviour 10). On real data it's the strongest signal, and it's what EDDN consumers care about.
-- **The overall grade weights event types by message count** (low confidence counts half). With equal weights, Elite Warboard got an A even though 28% of its largest event type had wrong positions.
+- **The overall grade weights event types by message count** (low confidence counts less: §31). With equal weights, Elite Warboard got an A even though 28% of its largest event type had wrong positions.
 
 **Not stored**
 - Per-message paths and findings are computed from `payload` by the scorer. They aren't stored at ingest (§4.3).
@@ -530,18 +544,18 @@ These changes to the plan above came from scoring real apps and checking every s
 
 **What changed:** the reference apps' messages are no longer cut to the newest 3,000 per event type. Every message is kept for 183 days.
 
-**Why:** facts, profiles and rules can then be rebuilt from history whenever their logic changes. Estimated total at the full window: about 645 GB (the owner's limit is 700 GB).
+**Why:** facts, profiles and rules can then be rebuilt from history whenever their logic changes. Estimated total at the full window: about 645 GB (the owner's limit was 700 GB at the time).
 
 **Size guard:**
 - If the database passes 650 GB (`config/retention.yaml`), the hourly retention job removes the reference apps' oldest days, oldest first, and compacts each of those day partitions. *Changed 2026-10-14:* the trigger is now free space on the database drive (below `min_free_gb`, 60 GB; the owner keeps at least 50 GB free), seen through a read-only mount in the worker; the 650 GB cap is gone (`size_cap_gb` is optional), and the newest 7 days are never trimmed.
 - Other apps' messages are never touched.
-- The guard is skipped while an archive import is running.
+- The guard is skipped while an archive import is running, unless free space falls below `hard_min_free_gb` (§25).
 
 **Keeping the jobs fast at this volume:**
 - **Profiles** read each (reference app, event type, branch) bucket newest-first through `messages_big3_idx`, within 30 days, and only the current reference versions.
 - **Behaviour baselines** use the last 2 days.
 - **The scorer** samples per event type through `messages_app_idx`.
-- **Scorecards for the reference apps themselves** cover 1 and 7 days only.
+- **Scorecards for the reference apps themselves** cover the last 7 days only (§21).
 - **The facts job** skips archive-imported rows (`received_at = gw_ts`), whose facts were folded in during the first import pass.
 
 **Archive history** is filled in two passes:
@@ -558,11 +572,11 @@ Source: `docs/research/edcd-github-updates.md`.
 
 | Rule | Severity | What it checks |
 |---|---|---|
-| GEN-040 | error | No repeated items in arrays the schemas mark unique. On real traffic it fires for most busy senders, the reference apps included. |
+| GEN-040 | warning (was error, §27) | No repeated items in arrays the schemas mark unique. On real traffic it fires for most busy senders, the reference apps included. |
 | GEN-014B | warning | Known beta builds on live schemas. Frontier's betas no longer say "beta". The build Frontier reused for a live release (r330116) is excluded. |
 | GEN-041 | info | MarketID 2⁶⁴ − 1 (the game's no-market value). |
 | OUT-003 | warning | Repeated module `id`s in `outfitting/3`. Names legitimately repeat. |
-| SCO-001…005 | | `scanorganic/1`: `Body` not renamed, empty `BodyName`, latitude/longitude out of range (also codexentry and approachsettlement), body outside the system (info), Variant not of the Species (info). |
+| SCO-001, 002, 004, 005 | | `scanorganic/1`: `Body` not renamed, empty `BodyName`, latitude/longitude out of range (also codexentry and approachsettlement), Variant not of the Species (info). |
 
 **Behaviour:** identical messages re-sent 25–150 s apart are shown as "retrying sooner than EDDN's 1-minute minimum". They're noted, not scored. Most of EDDI's duplicate docking and location messages are of this kind.
 
@@ -587,14 +601,14 @@ EDDN consumers care most about data put in the wrong place: a system name with a
 |---|---|---|
 | below 127,000,000 | No real station | GEN-043, warning: test data on a live schema, or an ID damaged in a 32-bit field |
 | 127,000,000–127,999,999 | Shared placeholder for instanced Operations stations | GEN-042, info; never used as a station fact |
-| 3.4×10⁹ | Rescue ships | Moving station: name and type paired, system not |
-| 3.6×10⁹–3.94×10⁹ | Megaships and fleet carriers | Moving station: name and type paired, system not |
-| 3.95×10⁹ and above | Colonisation; from 4.2×10⁹, colonised stations, many beyond 32 bits | Normal stations |
+| 3.4×10⁹ | Rescue ships | Not paired on station details (§36) |
+| 3.6×10⁹–3.94×10⁹ | Megaships and fleet carriers | The type decides whether it moves; the range only when the type is unknown (§28) |
+| 3.95×10⁹ and above | Colonisation; from 4.2×10⁹, colonised stations, many beyond 32 bits | 3.95–4.0×10⁹: temporary, not paired (§34). From 4.2×10⁹: system compared only within 7 days (§35) |
 | 2⁶⁴ − 1 | The game's "no market" value | GEN-041, info; filtered out before any database write (`facts.db_int`), since it doesn't fit a signed bigint |
 
 An ID beyond 32 bits is real data, not a JavaScript precision bug, so it is never flagged by itself.
 
-**Station system pairing.** `facts_station` records which system each station is in (`star_system`, `system_address`, `system_seen`), learned from reference-app `Docked`, `Location` and settlement messages. When another app reports a station that doesn't move, the system it gives is compared with that fact. Facts learned before migration 0008 are filled in by `backfill-station-systems`.
+**Station system pairing.** `facts_station` records which system each station is in (`star_system`, `system_address`, `system_seen`), learned from reference-app `Docked`, `Location`, settlement, market, outfitting and shipyard messages (conditions in §28 and §35). When another app reports a station that doesn't move, the system it gives is compared with that fact. Facts learned before migration 0008 are filled in by `backfill-station-systems`.
 
 ---
 
@@ -629,7 +643,7 @@ A multi-agent review found 18 bugs, all fixed with tests (175 tests pass):
 - **Storage:** `register_apps` no longer burns `apps` id sequence values on every batch.
 - **Pairing and facts:** an advisory lock stops two pairing runs from overlapping; `pair-backlog` waits for it rather than exiting.
 - **Behaviour:** the reference burst count covered all stored history while the other baseline rates covered 2 days, which inflated the burst allowance; it now uses the same 2 days.
-- **Archive import:** a line split across a bz2 block boundary is no longer lost, and imports run newest-first, so the most useful days arrive first.
+- **Archive import:** a line split across a bz2 block boundary is no longer lost, and the reference pass runs newest-first, so the most useful days arrive first.
 - **Scheduling:** reference apps' own versions are included when choosing which cards are due. An archive import's heartbeat older than 3 hours is treated as a crashed import, so pairing and the size guard can't stay paused forever.
 - **Partitions:** creation uses `IF NOT EXISTS` and a lock timeout, so a busy table can't stall the worker.
 - **Web:** the last inline `style` attribute was removed so the nonce CSP holds.
@@ -644,10 +658,10 @@ Problems found in operation and fixed along the way:
 
 ## 20. Site additions (2026-10-14)
 
-- **Versions on each scorecard:** the bottom of every card lists every version of the app seen on EDDN, most recently active first, with grade, score, message count and first and last seen dates. Each links to its own card.
+- **Versions on each scorecard:** the bottom of every card lists every version of the app seen on EDDN, highest version number first, with grade, score, message count and first and last seen dates. Each links to its own card.
 - **Current version beside each name** on the All applications page and in the front page's new-applications list.
 
-- **Front page:** applications first seen in the last 30 days, A–Z, each linking to its shortest card of at least 7 days.
+- **Front page:** applications first seen in the last 30 days, A–Z, each linking to its all-versions card, or the newest graded version's card (§21, §37).
 - **`/apps`:** every application A–Z in three columns, with its letter grade and numeric score. Both lists come from the database on each request (through the 60 s cache), so new applications appear without a deploy.
 - **Hover explanations:** every underlined field on a scorecard explains itself and, where it helps, breaks the number down (texts in `web_tips.py`). They work on hover, keyboard focus and tap, in a fixed-position box so scrolling tables can't clip them. Event type and message count have none, by request.
 - **`/about/{layer}`:** one plain-English page per layer (rules, fields, values, pairing, behaviour). The lists are built from `config/rules.yaml`, `config/scoring.yaml` and the compared body fields (`about.py`), so they can't drift from what is checked. Only the wording is hand-written.
@@ -681,7 +695,7 @@ A second multi-agent review (six areas, each with an independent verifier) confi
 **Archive import**
 - **Cut-off downloads are retried, not recorded as done.** `http.client` returns a short body silently when the server closes early, so `stream_lines` now checks the byte count against `Content-Length` and that the bzip2 stream reached its end. Either failing raises `IncompleteDownload`, and the file is retried.
 - **Reference pass:** the file list is fetched (with retries) before any reference-app rows are deleted; `--reference` refuses `--category` and `--no-test`, which would delete whole days but re-import only part of them.
-- **Message counts** (`app_versions.msg_count`) are added only after a file commits, and the live rows a reference pass replaces are subtracted, so neither retries nor the reference pass double-count.
+- **Message counts** (`app_versions.msg_count`) are added in the file's own transaction (§25), and the live rows a reference pass replaces are subtracted, so neither retries nor the reference pass double-count.
 - One unparseable line no longer fails a whole file; a killed worker process now fails the run (`ProcessPoolExecutor`) instead of hanging it; the first pass streams its messages in chunks instead of holding a whole file in memory.
 - `followups.py` retries every step (24 times, 5 minutes apart) and treats files that still failed as a reason to retry the day.
 
@@ -700,7 +714,7 @@ A second multi-agent review (six areas, each with an independent verifier) confi
 
 **Facts and pairing**
 - Body facts come from the live game only, and Legacy scans aren't paired against them (Legacy planets differ).
-- A disputed system is cleared when a later batch's observations (3 or more) all agree, and a `[0,0,0]` placeholder position no longer disputes a real one.
+- A disputed system is cleared when a later batch's observations (3 or more, from two reference apps) all agree, and a `[0,0,0]` placeholder position no longer disputes a real one.
 
 **Rules:** GEN-035 needs a word boundary (`… d13-1` is not a prefix match for `… d13-10 2`).
 
@@ -745,7 +759,7 @@ Full analysis: `docs/research/db-performance-2026-10-14.md` (item numbers below 
 
 **After the follow-up job's busy steps (2026-10-14, all measured on a quiet database):**
 - **A6 done.** `Scorer._counts_and_behaviour` replaces the separate count and behaviour queries with one pass, and cards are built before the short transaction that swaps them in. Checked against the old path in one REPEATABLE READ snapshot per version (GameGlass 8.1.4, EDDI 5.0.2, EDMC Linux 6.1.2, a version with /test messages): identical results.
-- **A9 done.** Per-partition extended statistics (`app_id`, `software_version`, `event_type`) and larger samples; `analyze-partitions` ran over all 191 partitions in about 13 minutes; new partitions get the statistics when created, and the worker's daily `analyze` job re-analyzes yesterday's partition.
+- **A9 done.** Per-partition extended statistics (`app_id`, `software_version`, `event_type`) and larger samples; `analyze-partitions` ran over all 191 partitions in about 13 minutes; new partitions get the statistics when created, and the worker's daily `analyze` job re-analyzes the last three days' partitions.
 - **A10 done.** `apps` 976 kB → 16 kB and `app_versions` 4.4 MB → 88 kB (VACUUM FULL), `facts_body_pkey` 2,158 MB → 1,540 MB (REINDEX CONCURRENTLY, 4 minutes).
 - **A7 and A8 on hold.** After the restart, EDDI 5.0.2's whole card takes about 76–80 s (220 s before the restart), and the queries those indexes target are only about 13 s of it; the rest is the per-event-type sample and rule evaluation in Python. Not worth 2.5 GB + 3 GB of indexes and the extra write work until `pg_stat_statements` shows otherwise. The A7 index definition is left commented out in `indexes.PARTITIONED`.
 
@@ -791,7 +805,7 @@ These facts have `last_seen` set to the import time, so retention removes any th
 | Bodies (distinct unmatched) | 39.1% (2,171,476) | 36.4% (2,030,072) | 34.0% (1,901,505) |
 | Stations (distinct unmatched) | 5.5% (14,509) | 4.1% (8,652) | 3.1% (5,027) |
 
-The owner chose to stop here: each further year would add about 2 points of body coverage and only a few thousand stations and hand-named systems. All of these facts were then pinned with `pin-facts`.
+The owner first chose to stop here: each further year would add about 2 points of body coverage and only a few thousand stations and hand-named systems. All of these facts were then pinned with `pin-facts`. The pull was later extended back through 2022 (finished 2026-10-17): 20.9% of system, 32.2% of body and 2.6% of station claims have no reference fact.
 
 
 ---
@@ -914,11 +928,11 @@ Outrider 2026.10.18 had a station disagreement on MarketID 128016640. It reporte
 
 Each station record now also holds its previous name and type, when the previous state was last reported (`prev_seen_until`), and when the current one was first reported (`state_since`) (migration 0014). The fact upsert records a change when a newer reference report differs in name (ignoring case), or in type when neither type is the generic SurfaceStation. Types are stored normalised, so Ocellus and Bernal are one type, and an unknown type matches any type. Pairing compares a report against the state current at its time (`facts.station_state_at`): the previous state before the change, the current state after it. A report from between the two, or from an overlap, gets no name or type comparison. The 7-day freshness rule then applies to whichever state is used.
 
-History was backfilled from the reference apps' Docked, docking and docked-Location reports, which come from the game. A previous state needs at least two reports, so one stray report cannot create a change. A first backfill grouped reports by name *and* type, so an unknown type or a carrier's FleetCarrier/SurfaceStation flip looked like a change, with overlaps lasting months that would have stopped checking about 22,000 stations. It was reset and redone: names are grouped on their own, and a type-only change needs a clean break (the old type's last report before the new type's first). The re-pair it had started was stopped, and all station pairs were cleared and re-paired. Mismatched station pairs were cleared and all history re-paired.
+History was backfilled from the reference apps' Docked, docking and docked-Location reports, which come from the game. A previous state needs at least two reports, so one stray report cannot create a change. A first backfill grouped reports by name *and* type, so an unknown type or a carrier's FleetCarrier/SurfaceStation flip looked like a change, with overlaps lasting months that would have stopped checking about 22,000 stations. It was reset and redone: names are grouped on their own, and a type-only change needs a clean break (the old type's last report before the new type's first). The re-pair it had started was stopped, and all station pairs were cleared and re-paired.
 
 Remaining limit: a report of a change no reference app has seen yet still disagrees with the record until one does. For busy stations that is minutes.
 
-DESIGN §34 corrected by a check of the EDDN archive: the 3.22–3.30e9 MarketIDs are original stations (June 2024 dockings at Coriolis, Outpost, Orbis and Ocellus stations there), not colony-built. Colony stations use 4.2e9+ (EDCD Discord, March 2025: depots and colonisation ships 395xxxxxxx, built stations 42xxxxxxxx, a planetary depot's station keeping its ID).
+From a check of the EDDN archive: the 3.22–3.30e9 MarketIDs are original stations (June 2024 dockings at Coriolis, Outpost, Orbis and Ocellus stations there), not colony-built. Colony stations use 4.2e9+ (EDCD Discord, March 2025: depots and colonisation ships 395xxxxxxx, built stations 42xxxxxxxx, a planetary depot's station keeping its ID).
 
 After the re-pair, 95% of the remaining station-name disagreements came from Journal Limpet. Its messages carried a June 10 docking but were received in July and September, so they were judged against the station as reference apps saw it months later. Station details are now judged at the message's own timestamp (the gateway's only when it has none). A replayed old journal entry is not a report of the station today, and its lateness is the behaviour layer's business. Construction sites are also recognised by name ("Planetary/Orbital Construction Site: …") for reports with no station type, such as ApproachSettlement. Mismatched station pairs were cleared and re-paired once more.
 
@@ -945,29 +959,29 @@ The whole #eddn channel (24,014 messages, 2016–2026) was read for anything bea
 
 ## 37. All-versions card (2026-10-19)
 
-Apps that release often split their evidence: Outrider's versions hold 237 to 3,871 messages each, and score only 6 to 19 of its 22 event types, the rest being below the 5-message floor. Each app other than the reference apps, with two or more versions on file, now also gets an all-versions card. It scores every version on file together (version key `*`), so thin event types add up: Outrider's scores 20 of 22. The scorer's queries filter `software_version = ANY(...)`, with one version for a version card and every version on file for this one. All-versions cards are scored after the version cards on the same 6-hour refresh, and are dropped when an app falls to one version on file. Reference apps don't get one, since their own cards cover only 7 days.
+Apps that release often split their evidence: Outrider's versions hold 237 to 3,871 messages each, and score only 6 to 19 of its 22 event types, the rest being below the 5-message floor. Each app other than the reference apps, with two or more versions on file, now also gets an all-versions card. It scores every version on file together (version key `*`), so thin event types add up: Outrider's scores 20 of 22. The scorer's queries filter `software_version = ANY(...)`, with one version for a version card and every version on file for this one. All-versions cards have their own worker job and refresh once a day (below), and are dropped when an app falls to one version on file. Reference apps don't get one, since their own cards cover only 7 days.
 
 The version card's header shows a compact "All versions" line (versions, since when, grade and score, messages, event types, weak spots) linking to the combined card. The Versions table lists it first. The current version stays the headline: it says how the app behaves now, while the combined card says how it has behaved overall, and a problem fixed in a later version keeps counting there until those messages age out.
 
 The New and All Applications lists link to the all-versions card where an app has one, and show that card's grade and score, so the grade on the list matches the card it opens. The newest graded version's grade appears beside it ("all versions · current 2026.10.26: A 100.0"), so a regression or an improvement in the current version is still visible. Apps with one version, and the reference apps, are unchanged. The rebuild job (`followups.rebuild_other_cards`) also rebuilds the all-versions cards, after the version cards.
 
+All-versions cards first ran in the scorer's shared 10-minute run, after the version cards. Active apps' version cards are almost always due again, so the runs hit their budget first: by 2026-10-24 no all-versions card had been refreshed in 6 hours, and 51 of 61 were over 12 hours old. They now have their own worker job (`all_versions`, every 30 minutes, its own 10-minute budget) and refresh once a day (`all_versions_refresh_hours: 24`). Every version on file changes slowly, so new messages alone don't make one due.
+
 ## 38. Outrider page: finished days stored nightly (2026-10-21)
 
 The private Outrider page estimated other commanders for every day it showed. Finished days were cached in memory for an hour, so the first load after a restart or expiry took about 12 seconds. A worker job (`outrider_days`, checked hourly) now stores each finished day's other-player messages and commander estimate in `outrider_days` (migration 0015), once a night after 3 AM New York time. It redoes the last 7 days each night, because messages arrive late (apps sending old journals, EDDN catching up after an outage) and mark-mine judges new ones every 10 minutes. It also fills any day not stored yet. The page reads finished days from the table and works out only today, so a cold load takes about 0.5 s. The live per-day message counts are a cheap query and stay live. A day missing from the table falls back to the old live calculation.
-
-All-versions cards first ran in the scorer's shared 10-minute run, after the version cards. Active apps' version cards are almost always due again, so the runs hit their budget first: by 2026-10-24 no all-versions card had been refreshed in 6 hours, and 51 of 61 were over 12 hours old. They now have their own worker job (`all_versions`, every 30 minutes, its own 10-minute budget) and refresh once a day (`all_versions_refresh_hours: 24`). Every version on file changes slowly, so new messages alone don't make one due.
 
 ## 39. Bad data found (2026-12-04)
 
 A service that stores EDDN data reported faults that an A-grade card did not show. Our data confirmed them: SrvSurvey-XP had sent 169 live-game messages with wrong `horizons`/`odyssey` flags, and 17 with a 2024 game version. Two things hid them: no rule covered either fault, and the rules layer reads only the newest 5,000 messages per event type and weighs failures by how common they are, so a few hundred bad messages in 109,000 could never show. A listener still has to undo each one.
 
 **New rules**
-- **GEN-028** (serious): `horizons: false` on live, journal-sourced data. Every live LoadGame has Horizons true. `odyssey: false` with `horizons: true` is normal (no Odyssey) and passes. Same exceptions as GEN-026, which keeps the pair with `odyssey: true`, so nothing is counted twice. In two days the reference apps sent no such message in about 1.6 million.
+- **GEN-028** (serious): `horizons: false` on live, journal-sourced data. Every live LoadGame has Horizons true. `odyssey: false` with `horizons: true` is normal (no Odyssey) and passes. Same exceptions as GEN-026, which keeps the pair with `odyssey: true`, so nothing is counted twice. In two days the reference apps sent no such message in about 1.6 million. On seven days from June to November, EDDiscovery, EDDLite and EDO Materials Helper sent 130 in about 2.3 million journal messages.
 - **GEN-029** (serious): a gameversion that a compulsory update had replaced more than a day before the event. `rules.LIVE_RELEASES` lists when each version went out, from the reference apps' own messages. **Add a line for each game update**; until then only versions older than the last line are caught. The only reference-app hits are from "EDMC 5.13.1", a steady stream of market messages tagged 4.1.2.100; it is not a current reference version.
-- **GEN-024** (note): an event more than 30 days old, replayed. Allowed, and some services do it by design (EDAstro), so it is never scored.
+- **GEN-024** (note): an event more than 30 days old, replayed. Allowed, and some services do it by design (EDAstro), so it is only a note; the lateness itself still counts in the behaviour layer.
 
 SrvSurvey-XP's 17 messages were one route re-sent: while replaying a 2024 journal it read the current NavRoute.json for each old NavRoute event and sent it with the old journal's version.
 
-**The list.** Rules with a `bad_data` label in `rules.yaml` are the ones whose failure puts wrong data into a listener's database. The worker's `bad_data` job (every 10 minutes) checks every message from the other apps once, in id order, and keeps daily counts with an example in `bad_data` (migration 0016). /test schemas are skipped, and it pauses during archive imports, like pairing. The card lists them with pairing's disagreements, which already cover every message, and the header links to the list beside the grade. Notes are listed but do not raise the flag. Nothing here is scored again: the rules and pairing layers already do that.
+**The list.** Rules with a `bad_data` label in `rules.yaml` are the ones whose failure puts wrong data into a listener's database. The worker's `bad_data` job (every 10 minutes) checks every message from the other apps once, in id order, and keeps daily counts with an example in `bad_data` (migration 0016). /test schemas are skipped, and it pauses during both archive-import passes (pairing only during the first). The card lists them with pairing's disagreements, which already cover every message, and the header links to the list beside the grade. Notes are listed but do not raise the flag. Nothing here is scored again: the rules and pairing layers already do that.
 
 After changing a labelled rule, run `scan-bad-data --restart` to count history again, then `rebuild-cards`.

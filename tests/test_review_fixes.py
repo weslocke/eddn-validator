@@ -1,4 +1,4 @@
-"""Regression tests for the bugs found by the 2026-10-14 multi-agent code review."""
+"""Regression tests for the bugs found by the code reviews (DESIGN §19, §22, §25)."""
 import bz2
 import io
 

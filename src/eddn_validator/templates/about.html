@@ -18,8 +18,9 @@ looks at what that check cannot see: whether an application follows the rest of 
 whether its data agrees with what four long-established senders report.</p>
 
 <h2>The trusted reference apps</h2>
-<p>E:D Market Connector (Windows and Linux), EDDiscovery, EDDLite and EDO Materials Helper, the "big four".
-Only each one's three newest releases count. They don't always agree with each other, so "expected" means
+<p>E:D Market Connector (EDMC, Windows and Linux), EDDiscovery, EDDLite and EDO Materials Helper (EDOMH), the "big four".
+Fields and values are compared with each one's three newest releases over the last 30 days. Pairing uses reports from
+all their versions, and behaviour their rates over the last two days. They don't always agree with each other, so "expected" means
 <em>every</em> reference app that sends that kind of message does it.</p>
 
 <h2>Five layers, in plain English</h2>
@@ -30,7 +31,7 @@ full list of what it checks.</p>
     the same as what the big four reported about that same place? Only details that never change are compared
     (name, position, mass, orbit and so on), not things like distance that differ for every player.
     <span class="vs">Compared with: the reference record for the same object, one message at a time. Six reports
-    about the same body are six comparisons ("5 matched, 1 disagree").</span></li>
+    about the same body are six comparisons ("6 matched, 1 disagree").</span></li>
   <li><strong><a href="/about/rules">Rules</a></strong>: does each message follow the rules EDDN and EDCD have
     written down? Does it break or bend any of them?
     <span class="vs">Compared with: EDDN's documentation, each message on its own.</span></li>
@@ -71,12 +72,17 @@ full list of what it checks.</p>
 
 <h2>How to read a scorecard</h2>
 <ul>
-  <li>Each app version has one scorecard, covering all its messages still on file (about six months). The four
+  <li>Each app version has one scorecard, covering all its messages still on file (about six months). Rules,
+    fields and values are checked on the newest 5,000 messages of each kind; pairing and behaviour use them all. The four
     reference apps' own cards cover their last 7 days.</li>
+  <li>An app with two or more versions on file also has an <strong>all-versions card</strong>, scoring them all together,
+    refreshed once a day. The application lists show that grade. Reference apps don't have one.</li>
   <li>The <strong>Event types</strong> table has one row per kind of message, with its score and each layer's score.
     Hover over any number for how it was worked out; click a row to see the findings behind it.</li>
   <li><strong>Bad data found</strong> lists messages that leave wrong data in the databases of services that store them.
-    Every message is checked, and they are listed however rare, so a card can have an A and still list some.</li>
+    Every message on the live schemas is checked, and they are listed however rare, so a card can have an A and still
+    list some. When there are only notes, the list is headed <strong>Worth knowing</strong>. The four reference apps are
+    not checked this way, so their cards never have the list.</li>
   <li>Inside a row, each section starts with a line saying what it compares against. Findings marked
     <em>not scored</em> are notes: there for interest, with no effect on the score.</li>
   <li>In the Values table each row is <strong>one field</strong>, and its Messages column counts the messages with
@@ -97,19 +103,21 @@ full list of what it checks.</p>
     fraction) counts. Whether a value is actually <em>right</em> is what Pairing checks.</dd>
   <dt>Is pairing compared with a single trusted message?</dt>
   <dd>No. Each place has one agreed reference record, built from all the big four's reports of it; details they
-    disagree about are left out. Each of the app's messages is compared with that record on its own.</dd>
+    disagree about are left out (for stations, which change, the newest report is used). Each of the app's messages is compared with that record on its own.</dd>
   <dt>Why do six messages show up as eleven notes?</dt>
   <dd>The Values table counts per field. A single unusual body can be outside the range in mass, radius and gravity at
     once, and so appears in three rows.</dd>
   <dt>An app sends a kind of message the reference apps don't. What then?</dt>
-  <dd>It is marked "unrecognised": checked against the general rules only, since there is nothing to compare it
-    with, and left out of the overall grade.</dd>
+  <dd>It is marked "unrecognised": its fields and values are not checked, since there is nothing to compare
+    them with, and it is left out of the overall grade.</dd>
 </dl>
 
 <h2>Limits</h2>
 <ul>
   <li>Anyone can send messages under any application name; scores describe what arrived under that name.</li>
   <li>EDDN's uploader IDs change every few minutes, so nothing here can count users.</li>
+  <li>The reference apps' own cards compare them partly with themselves, and skip pairing, so their grades are not
+    directly comparable with other apps'.</li>
   <li>Scores are evidence for a closer look, not a verdict: read the findings.</li>
 </ul>
 </div>

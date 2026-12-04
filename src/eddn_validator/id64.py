@@ -9,8 +9,8 @@ Layout, from the least significant bit:
 
 Sectors are 1280 ly cubes counted from the galaxy origin below; a boxel is
 10 * 2**mc ly on a side. A system's StarPos must lie inside its boxel (GEN-030).
-The decoder is checked against every (SystemAddress, StarPos) pair the reference
-apps report before the rule is trusted (see facts.py / the id64 test).
+The decoder was checked against the reference apps' (SystemAddress, StarPos) pairs before
+the rule was trusted (docs/DESIGN.md §14).
 """
 
 from __future__ import annotations

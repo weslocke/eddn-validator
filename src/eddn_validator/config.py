@@ -64,7 +64,7 @@ class Settings:
 
 
 class ReferenceApps:
-    """The big-three groups and the softwareName values that belong to them."""
+    """The reference-app groups and the softwareName values that belong to them."""
 
     def __init__(self, data: dict):
         self.groups: dict[str, dict] = data.get("groups", {})

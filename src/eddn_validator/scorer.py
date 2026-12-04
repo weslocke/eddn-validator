@@ -1,16 +1,16 @@
-"""Scorecards: one app version over each fixed range (docs/DESIGN.md §6.7, §6.8, §7).
+"""Scorecards: one per app version, plus an all-versions card (docs/DESIGN.md §7, §21, §37).
 
 For an app version the scorer
-  * counts its messages per event type and range (all of them),
-  * takes the newest `sample_per_event_type` messages per event type, and for
-    each range scores the part of that sample inside the range on five layers:
+  * counts its messages per event type (all of them),
+  * takes the newest `sample_per_event_type` messages per event type and scores them on
+    five layers:
       rules      documented EDDN rules (config/rules.yaml)
       structure  fields every reference app sends, per subtype
       values     types, known value sets and numeric ranges vs the reference apps
       pairing    same system/body/station/market vs reference facts (pair_results)
       behaviour  duplicates, late, future-dated and burst rates above the reference baseline
-  * writes one scorecard per range to the scorecards table, which is all the web
-    front end reads.
+  * lists the bad data found in all its messages (bad_data.py, §39),
+  * writes the card to the scorecards table, which the web front end reads.
 """
 
 from __future__ import annotations
@@ -444,7 +444,7 @@ class Scorer:
                               other: bool = False) -> tuple[dict, dict]:
         """_counts and _behaviour in one pass over the versions' messages (A6 in
         docs/research/db-performance-2026-10-14.md): grouped at the finer counts key, with the
-        behaviour figures summed per event type here. Same results as the two separate queries."""
+        behaviour figures summed per event type here."""
         c = self.cfg
         dup_hours = int(c.get("duplicate_window_hours", 24))
         with self.conn.transaction():

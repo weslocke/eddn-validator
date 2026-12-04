@@ -1,4 +1,4 @@
-"""Scheduled maintenance jobs. Phase 1: partitions, release poll, retention."""
+"""The scheduled jobs (see jobs()): maintenance, pairing, profiles and scorecards."""
 
 from __future__ import annotations
 

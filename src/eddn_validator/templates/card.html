@@ -33,6 +33,7 @@
   tr.noted td { color: var(--muted); }
   tr.noted td code { color: var(--muted); }
   .rowhead a { color: inherit; }
+  .small { font-size: .8rem; }
   .versions { max-height: 460px; overflow: auto; }
   .versions th { position: sticky; top: 0; background: var(--panel); }
   .versions tr.current td { background: var(--code-bg); }
@@ -71,7 +72,7 @@ send today, so a field the game added since may show as missing.</p>
   <div class="tile" tabindex="0" data-tip="{{ TIPS.tile_messages }}"><div class="label">Messages</div><div class="value">{{ c.messages | n }}</div></div>
   <div class="tile" tabindex="0" data-tip="{{ TIPS.tile_sent }}"><div class="label">Event types sent</div><div class="value">{{ c.rows | length }}</div></div>
   <div class="tile" tabindex="0" data-tip="{{ TIPS.tile_scored }}"><div class="label">Event types scored</div><div class="value">{{ scored | length }}</div></div>
-  <div class="tile" tabindex="0" data-tip="{{ TIPS.tile_not_sent }}"><div class="label">Not sent (reference apps do)</div><div class="value">{{ c.not_sent | length }}</div>{% if c.not_yet %}<div class="muted" style="font-size:.8rem">+ {{ c.not_yet | length }} not seen in this version yet</div>{% endif %}</div>
+  <div class="tile" tabindex="0" data-tip="{{ TIPS.tile_not_sent }}"><div class="label">Not sent (reference apps do)</div><div class="value">{{ c.not_sent | length }}</div>{% if c.not_yet %}<div class="muted small">+ {{ c.not_yet | length }} not seen in this version yet</div>{% endif %}</div>
 </div>
 
 {% if c.all_versions %}
@@ -95,15 +96,15 @@ behaved overall, so a problem fixed in a later version still counts until those 
 {% if c.bad_data %}
 <div class="panel{% if bad %} warnbox{% endif %} scroll" id="bad-data">
   <h2><span tabindex="0" data-tip="{{ TIPS.bad_data }}">{{ "Bad data found" if bad else "Worth knowing" }}</span></h2>
-  <p class="sub">Every message on file is checked, {{ c.messages | n }} here. Listed however rare, because a service that
-  stored these has wrong data to undo. Notes are not faults.</p>
+  <p class="sub">Every message on the live schemas is checked, {{ c.schemas.get("live", 0) | n }} here.
+  {% if bad %}Listed however rare, because a service that stored these has wrong data to undo. Notes are not faults.{% else %}These are notes, not faults: the messages are allowed, but a service that ignores their dates can overwrite newer data with them.{% endif %}</p>
   <table>
-    <tr><th class="wrap">What</th><th>Severity</th><th class="num">Messages</th><th>Seen</th><th class="wrap">Latest case</th></tr>
+    <tr><th class="wrap">What</th><th>Severity</th><th class="num">Messages</th><th>Seen</th><th class="wrap">Recent case</th></tr>
     {% for b in c.bad_data %}
     <tr{% if b.severity == "info" %} class="noted"{% endif %}>
       <td class="wrap">{{ b.label }}{% if b.id != "pairing" %} <code>{{ b.id }}</code>{% endif %}<br>
         <span class="muted">{% for et in b.event_types[:6] %}{{ et | breakable }}{% if not loop.last %}, {% endif %}{% endfor %}{% if b.event_types | length > 6 %} and {{ b.event_types | length - 6 }} more{% endif %}</span></td>
-      <td><span class="sev {{ b.severity }}" tabindex="0" data-tip="{{ SEV_TIPS[b.severity] }}">{{ {"error": "serious", "warning": "minor", "info": "note"}[b.severity] }}</span></td>
+      <td><span class="sev {{ b.severity }}" tabindex="0" data-tip="{{ "Disagrees with the reference apps' record. Counts in full in the Pairing layer." if b.id == "pairing" else SEV_TIPS[b.severity] }}">{{ {"error": "serious", "warning": "minor", "info": "note"}[b.severity] }}</span></td>
       <td class="num">{{ b.messages | n }}</td>
       <td>{% if b.first %}{{ b.first[:10] }}{% if b.last[:10] != b.first[:10] %}<br>to {{ b.last[:10] }}{% endif %}{% if c.all_versions and b.versions > 1 %}<br><span class="muted">{{ b.versions }} versions</span>{% endif %}{% endif %}</td>
       <td class="wrap">{% if b.detail %}{{ b.detail }}<details><summary class="muted">example</summary><pre>{{ b.example }}</pre></details>{% else %}<span class="muted">see Pairing under each event type</span>{% endif %}</td>
@@ -117,7 +118,7 @@ behaved overall, so a problem fixed in a later version still counts until those 
 <div class="panel warnbox">
   <h2><span class="sev warning">warning</span> Schemas no reference app sends</h2>
   <p>{% for et in c.unrecognised %}<code>{{ et }}</code> {% endfor %}</p>
-  <p class="sub">These are checked against the documented rules only, and left out of the grade.
+  <p class="sub">These are checked on rules, behaviour and (where a place matches) pairing, and left out of the grade.
   They may be new EDDN schemas, or messages sent to the wrong schema.</p>
 </div>
 {% endif %}
@@ -192,7 +193,7 @@ behaved overall, so a problem fixed in a later version still counts until those 
             <td class="num">{{ m.app | pct }}</td><td>{% for g, v in m.reference | dictsort %}{{ g }} {{ v | pct }}<br>{% endfor %}</td></tr>
         {% endfor %}
         {% for u in f.unseen %}
-        <tr><td><code>{{ u.path }}</code></td><td><span class="sev {{ u.severity }}" tabindex="0" data-tip="None of the reference apps sends this field for this event type. {% if u.severity == 'warning' %}journal/1 accepts any field, so an extra one counts as a warning.{% else %}The schema allows it, so it is only noted.{% endif %}">no reference app sends it</span></td>
+        <tr><td><code>{{ u.path }}</code></td><td><span class="sev {{ u.severity }}" tabindex="0" data-tip="None of the reference apps sends this field for this event type. {% if u.severity == 'warning' %}journal/1 accepts any field, so an extra one counts as minor.{% else %}The schema allows it, so it is only noted.{% endif %}">no reference app sends it</span></td>
             <td class="num">{{ u.messages | n }} msgs</td><td class="muted">–</td></tr>
         {% endfor %}
         {% for d in f.differing %}
@@ -259,7 +260,7 @@ behaved overall, so a problem fixed in a later version still counts until those 
             <td class="num">{{ b.baseline.get(key, 0) | pct }}</td></tr>
         {% endfor %}
         {% if b.resend is defined %}
-        <tr><td>re-sent 25–150 s later (retrying sooner than EDDN's 1-minute minimum) <span class="muted">· noted, not scored</span></td>
+        <tr><td>re-sent 25–150 s later (EDDN asks apps to wait at least 1 minute before retrying) <span class="muted">· noted, not scored</span></td>
             <td class="num">{% if b.resend > 0.005 %}<span class="sev info">{{ b.resend | pct }}</span>{% else %}{{ b.resend | pct }}{% endif %}</td>
             <td class="num muted">–</td></tr>
         {% endif %}
@@ -274,8 +275,8 @@ behaved overall, so a problem fixed in a later version still counts until those 
 {% if c.not_yet %}
 <div class="panel">
   <h2>Not seen in this version yet</h2>
-  <p class="sub">Earlier versions of this app sent these, but this version has not so far: usually a new version
-  with few messages yet. Not counted in the grade.</p>
+  <p class="sub">Other versions of this app sent these, but this one has not. On a new version that usually just means
+  few messages so far. Not counted in the grade.</p>
   <div class="scroll"><table>
     <tr><th>Event type</th><th><span tabindex="0" data-tip="{{ TIPS.not_yet }}">Last sent by</span></th><th><span tabindex="0" data-tip="{{ TIPS.not_sent_reference }}">Reference apps sending it (messages profiled)</span></th></tr>
     {% for n in c.not_yet %}
@@ -302,7 +303,7 @@ behaved overall, so a problem fixed in a later version still counts until those 
 
 <div class="panel">
   <h2>Basis</h2>
-  <p class="sub">Layer weights: {% for k, w in c.weights.items() %}{{ k }} {{ w }}{% if not loop.last %}, {% endif %}{% endfor %}.
+  <p class="sub">Layer weights: {% for k, w in c.weights.items() %}{{ "fields" if k == "structure" else k }} {{ w }}{% if not loop.last %}, {% endif %}{% endfor %}.
   Event types are weighted by messages (below 30 messages, in proportion).
   Reference versions: {% for g, vs in c.reference_versions | dictsort %}{{ g }} {{ vs | join(", ") }}{% if not loop.last %}; {% endif %}{% endfor %}.
   <a href="/about">How scoring works</a>.</p>

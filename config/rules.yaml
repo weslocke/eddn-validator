@@ -9,6 +9,9 @@
 #   schemas  : "*" or a list of schema names (journal/1, commodity/3, ...)
 #   source   : where the rule is written (Dev = EDDN docs/Developers.md,
 #              SR = schemas/README-EDDN-schemas.md); see docs/research/eddn-schemas.md
+#   title    : shown on the scorecards (stored when a card is scored, so a change shows after a rescore)
+#   bad_data : the label under which every failing message on file is counted on the card
+#              (docs/DESIGN.md §39). After changing a label or its check: scan-bad-data --restart
 #   enabled  : false to keep a rule documented but unchecked
 
 rules:
@@ -143,7 +146,7 @@ rules:
   GEN-027J:
     severity: warning
     schemas: [journal/1]
-    title: journal/1 messages must carry the horizons flag (odyssey too, where the game writes it)
+    title: journal/1 messages must carry the horizons flag
     source: journal-README:72-80
   GEN-028:
     severity: error
@@ -164,7 +167,7 @@ rules:
     source: Dev:444-456
     bad_data: "Position belongs to a different system"
     # Decoder verified 2026-10-13 against 14,791 reference-app FSDJump/Location
-    # positions: all inside their boxel with zero tolerance.
+    # positions: all inside their boxel with zero tolerance (the check allows 0.5 ly).
   GEN-033:
     severity: error
     schemas: "*"
@@ -234,7 +237,7 @@ rules:
   COM-002:
     severity: error   # MUST NOT (commodity-README:56-57), journal-sourced markets only
     schemas: [commodity/3]
-    title: economies/prohibited must be left out, not sent empty
+    title: journal-sourced markets must leave economies/prohibited out, not send them empty
     source: commodity-README:56-57
   COM-003:
     severity: warning
@@ -259,7 +262,7 @@ rules:
   COM-006:
     severity: warning
     schemas: [commodity/3]
-    title: CAPI markets with a Colony economy must be marked horizons (when the game client's LoadGame is not available)
+    title: CAPI markets with a Colony economy must not send horizons false
     source: commodity-README:88-94
   COM-007:
     severity: warning

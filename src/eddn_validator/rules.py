@@ -3,13 +3,12 @@
 Each rule's metadata (severity, schemas it applies to, title, citation, on/off)
 lives in config/rules.yaml; each check is a function registered here under the
 same ID. A check returns None when the message passes, or a short detail
-string saying what failed. The rule IDs and sources are those of
-docs/research/eddn-schemas.md §23.
+string saying what failed. The rule IDs started from docs/research/eddn-schemas.md
+§23; the sources are in rules.yaml.
 
 Only rules that can be judged from a relayed message are here. Pre-gateway
 rules (transport, uploaderID content) cannot be seen on the relay, and the
-SystemAddress/StarPos cross-checks (GEN-030, GEN-031) need reference data, so
-they belong to later phases.
+comparison with the reference apps' own system facts is the pairing job's.
 """
 
 from __future__ import annotations
@@ -313,7 +312,7 @@ def journal_version_without_build(ctx: Ctx) -> str | None:
         return None
     if JOURNAL_GV.match(ctx.gv) and not gb.strip():
         return f"journal gameversion {ctx.gv!r} with an empty gamebuild"
-    if ctx.gv == "" and JOURNAL_BUILD.match(gb):
+    if ctx.gameversion == "" and JOURNAL_BUILD.match(gb):   # left out altogether: GEN-001
         return f"journal gamebuild {gb!r} with an empty gameversion"
     return None
 

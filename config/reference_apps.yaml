@@ -6,7 +6,8 @@
 #                  reference versions. Drafts and pre-releases are ignored.
 # tag_pattern    : regex for release tags; group `v` is the version.
 # version_format : turns `v` into the header.softwareVersion string.
-# keep_releases  : how many of the newest releases count as reference.
+# keep_releases  : how many of the newest releases count for the profiles (pairing facts and
+#                  behaviour baselines use every version).
 # aliases        : extra header versions that a release is known to report.
 
 groups:

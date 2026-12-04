@@ -1,8 +1,9 @@
-"""Plain-English content for the /about/<layer> pages.
+"""Content for the /about/<layer> and /about/technical pages.
 
 The lists are built from the same configuration the scorer uses (config/rules.yaml,
 config/scoring.yaml, the body fields compared in facts.py), so the pages cannot drift
-from what is actually checked. Only the wording lives here.
+from what is actually checked. Only the wording lives here, plus three hand-written lists
+to keep in step with the code: SUBTYPES, BODY_NOT_COMPARED and NEVER_VALUE_CHECKED.
 """
 
 from __future__ import annotations
@@ -23,11 +24,11 @@ SEVERITY = {
 # One short, non-technical sentence per rule, grouped as the page shows them.
 RULE_GROUPS: list[tuple[str, list[tuple[str, str]]]] = [
     ("Labelling the data", [
-        ("GEN-001", "Says which game version the data came from."),
-        ("GEN-002", "Says which game build the data came from."),
+        ("GEN-001", "The game version field is included, even if it is blank."),
+        ("GEN-002", "The game build field is included, even if it is blank."),
         ("GEN-003", "The game version looks like a real game version."),
         ("GEN-003B", "Data from Frontier's online service says whether it is the live or legacy game."),
-        ("GEN-004", "Data from Frontier's online service is labelled with the right kind (market or shipyard)."),
+        ("GEN-004", "Data from Frontier's online service is labelled with the right kind (market, shipyard or journal)."),
         ("GEN-005", "Only data from the online service may copy its label into the build field."),
         ("GEN-006", "The game build is copied exactly as the game wrote it."),
         ("GEN-007", "The game version is not left blank."),
@@ -43,7 +44,7 @@ RULE_GROUPS: list[tuple[str, list[tuple[str, str]]]] = [
     ("Where things are", [
         ("GEN-030", "A star system's position matches the part of the galaxy its system ID points to "
                     "(catches a name and position left over from the previous system after a jump)."),
-        ("GEN-033", "A star system's name matches its system ID (for names the game generates)."),
+        ("GEN-033", "A star system's name matches its system ID (for most names the game generates)."),
         ("GEN-035", "A planet or moon belongs to the star system it is reported in."),
         ("GEN-036", "A star system's ID is a real one (never a negative number)."),
         ("GEN-032", "No made-up 0, 0, 0 position for any system other than Sol."),
@@ -64,15 +65,15 @@ RULE_GROUPS: list[tuple[str, list[tuple[str, str]]]] = [
         ("GEN-028", "The Horizons flag is never \"no\" for the current game, which always has Horizons."),
         ("GEN-029", "The game version is the one the event came from, not an older one."),
         ("GEN-027", "The Horizons flag is included where the format allows it."),
-        ("GEN-027J", "Journal messages include the Horizons flag (and the Odyssey flag where the game writes one)."),
+        ("GEN-027J", "Journal messages include the Horizons flag."),
         ("JNL-001", "Codex discoveries are better sent on the codex channel than the general one."),
     ]),
     ("Markets, outfitting and shipyards", [
         ("COM-001", "Commodity names are cleaned of the game's internal codes."),
-        ("COM-002", "Empty lists are left out instead of sent empty."),
+        ("COM-002", "Market data from the player's files leaves out the economies and banned-goods lists "
+                    "instead of sending them empty."),
         ("COM-003", "Limpets are not listed as a commodity."),
-        ("COM-005", "Market data from the online service includes its status flags."),
-        ("COM-006", "Online-service market data from a station with a Colony economy is marked as Horizons."),
+        ("COM-006", "Online-service market data from a station with a Colony economy is not marked as non-Horizons."),
         ("COM-007", "Each commodity is listed once."),
         ("OUT-001", "The basic planetary approach suite, which EDDN asks senders to remove, is not listed."),
         ("OUT-003", "Each module is listed once."),
@@ -85,7 +86,7 @@ RULE_GROUPS: list[tuple[str, list[tuple[str, str]]]] = [
         ("NAV-001", "A route is not sent empty."),
         ("NAV-002", "A route never lists the same system twice in a row."),
         ("APS-001", "Settlements include their market ID when they have one."),
-        ("SBC-001", "Barycentre (orbit centre) scans include every orbit detail."),
+        ("SBC-001", "Barycentre (orbit centre) scans include all the orbit details or none, not just some."),
         ("FSB-001", "A planet's signal list is not sent empty."),
         ("DCK-001", "Docking messages include the station's name."),
         ("SCO-001", "Biology scans use the correct name for the planet's ID."),

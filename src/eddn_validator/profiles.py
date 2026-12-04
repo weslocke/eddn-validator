@@ -1,7 +1,7 @@
 """Reference profiles and behaviour baselines (layers 2, 3 and 5; docs/DESIGN.md §6.3, §6.6).
 
 Rebuilt hourly from the retained messages of the reference apps' current
-versions (live schemas only). A profile is kept per (event_type, subtype,
+versions (live schemas only); the behaviour baselines use two days of all traffic. A profile is kept per (event_type, subtype,
 branch, reference group), plus a '*' subtype for the whole event type, which
 the scorer falls back to when a subtype has too little reference data.
 """

@@ -1,6 +1,6 @@
 """Decoding relayed envelopes and writing them to the messages table.
 
-Shared by the live listener and the SQLite importer.
+Shared by the live listener, the SQLite importer and the archive importer.
 """
 
 from __future__ import annotations

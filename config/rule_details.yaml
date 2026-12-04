@@ -6,9 +6,9 @@
 #   header  : header fields to set
 #   message : top-level message fields to set
 #
-# A value of "(left out)" removes the field. tests/test_rule_details.py runs every example
+# A value of "(left out)" removes the field. tests/test_rules.py runs every example
 # through the real checks, so these cannot drift from the code: "fails" must raise the rule,
-# "passes" must not. Disabled rules need no entry.
+# "passes" must not. Disabled rules must have no entry.
 
 GEN-001:
   how: "Fails when the header has no gameversion key at all. An empty string passes here; it is the documented fallback when the sender has no source for it (GEN-007 notes it)."
@@ -21,7 +21,7 @@ GEN-002:
   passes: {header: {gamebuild: ""}}
 
 GEN-003:
-  how: "Fails when gameversion is filled in but is neither a game version (digits and dots, such as 4.0.0.1904) nor a CAPI value (CAPI-Live-market, CAPI-Legacy-shipyard, CAPI-Live-journal and so on). A value that is not a string fails too."
+  how: "Fails when gameversion is filled in but neither starts like a game version (numbers and dots, such as 4.0.0.1904) nor is a CAPI value ending in market, shipyard or journal (such as CAPI-Live-market, or the older CAPI-market). CAPI-Live-outfitting therefore fails. A value that is not a string fails too."
   fails: {header: {gameversion: Odyssey}}
   passes: {header: {gameversion: 4.0.0.1904}}
 
@@ -111,7 +111,7 @@ GEN-023:
   passes: {header: {gatewayTimestamp: "2026-10-13T12:00:05Z"}, message: {timestamp: "2026-10-13T11:59:00Z"}}
 
 GEN-024:
-  how: "The event happened more than 30 days before the gateway received it, so an old journal is being sent again. A note: it is allowed and the data may be right for its date, but a listener that ignores timestamps can overwrite newer data with it."
+  how: "The event happened more than 30 days before the gateway received it, so an old journal is being sent again. A note: it is allowed and the data may be right for its date, but a listener that ignores timestamps can overwrite newer data with it. The /test schemas are not checked."
   fails: {header: {gatewayTimestamp: "2026-10-13T12:00:05Z"}, message: {timestamp: "2024-10-12T15:26:12Z"}}
   passes: {header: {gatewayTimestamp: "2026-10-13T12:00:05Z"}, message: {timestamp: "2026-10-01T12:00:00Z"}}
 
@@ -131,7 +131,7 @@ GEN-027:
   passes: {schema: commodity/3, message: {horizons: true}}
 
 GEN-027J:
-  how: "A journal/1 message without a horizons key. Every client's LoadGame carries Horizons, and only the Odyssey key can be absent (Horizons 3.8 clients). So odyssey sent without horizons fails too."
+  how: "A journal/1 message without a horizons key. Every client's LoadGame carries Horizons, and only the Odyssey key can be absent (Horizons 3.8 clients). So odyssey sent without horizons fails too. A missing odyssey flag on its own is not checked."
   fails: {message: {horizons: (left out), odyssey: true}}
   passes: {message: {horizons: true, odyssey: (left out)}}
 
@@ -141,17 +141,17 @@ GEN-028:
   passes: {message: {horizons: true, odyssey: false}}
 
 GEN-029:
-  how: "gameversion is a live version that a compulsory update had replaced more than a day before the event happened. It usually means the sender kept the version from an old journal it was replaying. Old events sent late with the version of their own time pass."
+  how: "gameversion is a live version that a compulsory update had replaced more than a day before the event happened. It usually means the sender kept the version from an old journal it was replaying. Old events sent late with the version of their own time pass. Events before 5 June 2026 are not checked, because the list of game updates starts there, and neither are the /test schemas."
   fails: {header: {gameversion: 4.0.0.1809}, message: {timestamp: "2026-10-13T12:00:00Z"}}
   passes: {header: {gameversion: 4.0.0.1809}, message: {timestamp: "2024-10-12T15:26:12Z"}}
 
 GEN-030:
-  how: "A SystemAddress (id64) encodes the boxel, a cube of the galaxy, that its system lies in. Fails when the StarPos sent with it lies outside that cube, which means the name and position belong to another system, often the previous one after a jump. Checked for the message and for each NavRoute hop. A position outside the galaxy also fails."
+  how: "A SystemAddress (id64) encodes the boxel, a cube of the galaxy, that its system lies in. Fails when the StarPos sent with it lies more than 0.5 ly outside that cube, so one of the two is from another system, often the previous one after a jump. Checked for the message and for each NavRoute hop. A StarPos more than 1,000,000 ly from Sol on any axis fails whatever the SystemAddress."
   fails: {message: {StarSystem: Sol, SystemAddress: 10477373803, StarPos: [100.0, 0.0, 0.0]}}
   passes: {message: {StarSystem: Sol, SystemAddress: 10477373803, StarPos: [0.0, 0.0, 0.0]}}
 
 GEN-033:
-  how: "A generated (procedural) system name such as Byeia Eur BH-C d13-1 encodes the same boxel and number as its SystemAddress. Fails when the two differ. Hand-named systems such as Sol are not checked."
+  how: "A generated (procedural) system name such as Byeia Eur BH-C d13-1 encodes a position within its sector, a size letter and a number, and so does its SystemAddress. Fails when these differ, in the message or a NavRoute hop. The sector name itself is not compared. Not checked: hand-named systems such as Sol, and names in hand-made sectors (those ending in Sector or Dark Region, such as Ceti Sector EB-X b1-4, and ICZ)."
   fails: {message: {StarSystem: Byeia Eur BH-C d13-2, SystemAddress: 47102118899}}
   passes: {message: {StarSystem: Byeia Eur BH-C d13-1, SystemAddress: 47102118899}}
 
@@ -216,7 +216,7 @@ COM-003:
   passes: {message: {commodities: [{name: gold}]}}
 
 COM-006:
-  how: "A CAPI market (gameversion CAPI-…) whose economies include Colony while its horizons flag is false. This is the README's rule for when the sender cannot read LoadGame: a Colony economy only exists in Horizons. Journal-sourced markets take the flag from LoadGame and are not checked."
+  how: "A CAPI market (gameversion CAPI-…) whose economies include Colony while its horizons flag is false. This is the README's rule for when the sender cannot read LoadGame: a Colony economy only exists in Horizons. Journal-sourced markets take the flag from LoadGame and are not checked. The check cannot tell whether LoadGame was available, so every CAPI market is checked. A missing horizons flag passes."
   fails: {message: {economies: [{name: Colony, proportion: 1.0}], horizons: false, odyssey: false}}
   passes: {message: {economies: [{name: Colony, proportion: 1.0}], horizons: true, odyssey: false}}
 

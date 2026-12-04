@@ -44,7 +44,7 @@
 Rule IDs link to the lines of EDDN's documentation that state the rule, at the EDDN commit the rules were written from.</p>
 
 <h2>How the numbers combine</h2>
-<p>Per event type (and branch), each layer that has data scores 0–100; the event type's score is their weighted mean,
+<p>Per event type (and branch; pairing and behaviour are worked out for live and Legacy together), each layer that has data scores 0–100; the event type's score is their weighted mean,
 with the weights of layers without data spread over the rest.</p>
 <code class="formula">rules     = 100 × (1 − Σ_rule  w(severity) × failing_messages / messages_checked)        floor 0
 structure = mean over subtypes, by messages, of 100 × (1 − mean miss rate of expected fields)
@@ -56,19 +56,19 @@ event     = Σ weight × layer / Σ weight        weights: {% for k, v in sc.wei
 overall   = Σ event × messages × c / Σ messages × c      c = min(1, messages / {{ sc.confidence.low_below }});
             event types below {{ sc.confidence.insufficient_below }} messages and unrecognised schemas are left out
 weak spot = an event type with {{ sc.confidence.low_below }}+ messages scoring below {{ sc.grades.C }}, flagged beside the grade
-bad data  = rules marked "bad data" below, over every message on file (not a sample), plus hard pairing mismatches:
-            listed on the card however rare, never scored a second time
+bad data  = rules marked "bad data" below, over every live-schema message on file (not a sample; reference apps excepted),
+            plus hard pairing mismatches: listed on the card however rare, never scored a second time
 grade     = {% for g, v in sc.grades.items() %}{{ g }} ≥ {{ v }}{% if not loop.last %}, {% endif %}{% endfor %}, otherwise F</code>
 <p class="muted">w(severity): {% for k, v in severity_weights.items() %}{{ {"error": "serious", "warning": "minor", "info": "note"}.get(k, k) }} ({{ k }}) {{ v }}{% if not loop.last %} · {% endif %}{% endfor %}.
 A message breaking several rules counts once per rule in the Rules layer, and once in the Values layer.
 Severity: <em>serious</em> when the rule is a MUST in EDDN's documentation, or breaking it leaves the data wrong for listeners,
 and the check is reliable; <em>minor</em> when the check is a heuristic, or the rule is a SHOULD or a plain instruction;
-<em>note</em> for advice, and for timing rules the behaviour layer already scores (GEN-022, GEN-023).</p>
+<em>note</em> for advice, and for timing rules the behaviour layer already scores (GEN-022, GEN-023, GEN-024).</p>
 
 <h2>Parameters</h2>
 <div class="scroll"><table class="params">
   <tr><th>Parameter</th><th>Value</th><th>Used for</th></tr>
-  <tr><td><code>sample_per_event_type</code></td><td class="num">{{ sc.sample_per_event_type }}</td><td>Newest messages per event type checked in detail (rules, fields, values); counts and behaviour use every message on file</td></tr>
+  <tr><td><code>sample_per_event_type</code></td><td class="num">{{ sc.sample_per_event_type }}</td><td>Newest messages per event type checked in detail (rules, fields, values); counts, behaviour and pairing use every message on file</td></tr>
   <tr><td><code>expected_threshold</code></td><td class="num">{{ sc.expected_threshold }}</td><td>A field is "expected" when every reference app with enough data includes it in at least this share of messages</td></tr>
   <tr><td><code>common_threshold</code></td><td class="num">{{ sc.common_threshold }}</td><td>Optional fields compared for "sent at a different rate" (a note, 25-point gap)</td></tr>
   <tr><td><code>reference_min_messages</code></td><td class="num">{{ sc.reference_min_messages }}</td><td>Reference messages a subtype needs before it is compared on its own (otherwise the whole event type)</td></tr>
@@ -82,6 +82,8 @@ and the check is reliable; <em>minor</em> when the check is a heuristic, or the 
   <tr><td><code>burst_per_second</code></td><td class="num">{{ sc.burst_per_second }}</td><td>Messages of one event type in one second at or above this: a burst</td></tr>
   <tr><td><code>behaviour_baseline_exclude</code></td><td>{{ sc.behaviour_baseline_exclude | join(", ") }}</td><td>Reference apps left out of the behaviour allowance (they re-send old journal entries on start-up)</td></tr>
   <tr><td>Window</td><td>all on file</td><td>One card per version over every message still held (about six months); the reference apps' own cards cover their last 7 days</td></tr>
+  <tr><td>Refresh</td><td class="num">{{ sc.refresh_hours }} h / {{ sc.all_versions_refresh_hours }} h</td><td>Longest age of a version's card / an all-versions card before it is due again; with new messages a version's card is due once it is {{ sc.min_recompute_minutes }} minutes old</td></tr>
+  <tr><td>Reference data</td><td class="num">30 / 2 days</td><td>Fields and values: newest 2,000 messages per app, event type and branch from the three newest releases within 30 days, rebuilt hourly. Behaviour allowance: every version, last 2 days</td></tr>
 </table></div>
 <p class="muted">Fields never value-checked (open-ended): {% for f in sc["values"].open_fields %}<code>{{ f }}</code>{% if not loop.last %} {% endif %}{% endfor %}</p>
 
@@ -91,7 +93,8 @@ record per system, body and station is kept, built only from reference apps' mes
 only when that record exists. Every field compared counts, and one mismatch makes the message a mismatched pair.</p>
 <ul class="tight">
   <li><strong>System</strong> (any message with a SystemAddress): the system name must match exactly, and StarPos to within
-    {{ pairing.pos_tolerance }} ly on each axis (positions are on a 1/32 ly grid).</li>
+    {{ pairing.pos_tolerance }} ly on each axis (positions are on a 1/32 ly grid). Where no record has that SystemAddress, and neither the name nor the position can
+    show it is wrong, the system is looked up by name and position, and a different SystemAddress is a mismatch.</li>
   <li><strong>NavRoute</strong>: the same check for every hop on the route.</li>
   <li><strong>Body</strong> (journal Scan, live game only), matched on SystemAddress and BodyID: BodyName exactly, plus each of
     these fields the message carries, with numbers equal to within one part in a million:
@@ -100,9 +103,10 @@ only when that record exists. Every field compared counts, and one mismatch make
     was when the report was made (its previous name and type are kept when a reference app reports a change; a report from the
     stretch between the two is not compared), and only against a record from within {{ pairing.station_fresh_days }} days of the report. Also the system the station is in,
     at any age for original-galaxy stations (colony-era stations, MarketID 4.2 billion up, only against a record from within
-    {{ pairing.station_fresh_days }} days, since the game reissues their IDs), when the report names the station on record (in any letter case), except for stations that move: fleet carriers, megaships (rescue ships among them) and PowerPlay Stronghold Carriers.
-    Colonisation's temporary stations (construction depots and colonisation ships) are not compared at all: the game reuses their
-    MarketIDs for new stations elsewhere once a build finishes.
+    {{ pairing.station_fresh_days }} days, since the game reissues their IDs), when the report names the station on record (in any letter case), except for stations that move: fleet carriers, megaships and PowerPlay Stronghold Carriers.
+    Rescue ships and colonisation's temporary stations (construction depots and colonisation ships) are not compared at all: the
+    game renumbers or reuses their MarketIDs. Stronghold Carriers' names (translated by the game) and the generic type
+    SurfaceStation are not compared.
     For a station whose type is unknown, the MarketID range decides.</li>
   <li><strong>Market</strong> (commodity/3, live game only): compared with a reference app's snapshot of the same market, from the
     same source (CAPI or journal), taken within {{ pairing.market_window_minutes }} minutes. The set of commodities must match,

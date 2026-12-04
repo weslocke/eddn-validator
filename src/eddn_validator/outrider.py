@@ -125,8 +125,8 @@ def day_bounds(day: dt.date) -> tuple[dt.datetime, dt.datetime]:
     return start.astimezone(dt.timezone.utc), end.astimezone(dt.timezone.utc)
 
 
-# Finished days' commander estimates are kept for an hour between requests (not forever:
-# mark-mine and imports can still change a recent day after it ends).
+# Finished days missing from outrider_days are worked out live and kept for an hour between
+# requests (not forever: mark-mine and imports can still change a recent day after it ends).
 PAST_DAY_TTL = 3600
 _past_days: dict[tuple[int, dt.date], tuple[float, tuple[int, list[dict]]]] = {}
 

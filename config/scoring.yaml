@@ -17,17 +17,18 @@ severity_weights:
   info: 0.0
 
 # A field is "expected" when every reference app with enough data sends it in
-# at least this share of messages; "common" when at least one sends it this often.
+# at least this share of messages; "common" when at least one, or the app being scored, sends it
+# this often (only used to list differing rates).
 expected_threshold: 0.95
 common_threshold: 0.5
 reference_min_messages: 50
 
-# Newest messages scored per event type (counts and behaviour use everything).
+# Newest messages scored per event type (counts, behaviour and pairing use everything).
 sample_per_event_type: 5000
 
 confidence:
   insufficient_below: 5    # fewer messages: shown, not scored
-  low_below: 30            # fewer messages: scored, half weight in the grade
+  low_below: 30            # fewer messages: scored, with weight in the grade scaled down (messages / 30)
 
 values:
   enum_max_distinct: 200   # more distinct reference values: not treated as a fixed set
@@ -38,7 +39,8 @@ values:
   numeric_min_samples: 100
   numeric_margin: 0.10     # beyond the reference min/max by this share of the span: info
   # Physical and economic values have long tails (30M credit commodities, huge
-  # orbits); only a units-scale or sign error (beyond 100 spans) is warned about.
+  # orbits); a warning only if over this many spans out, the wrong sign, or above 2
+  # where the reference apps send fractions.
   numeric_margin_warning: 100.0
   # Open-ended fields (names, times, identifiers): never checked against a value
   # set or a numeric range. Regular expressions over the normalised path.
@@ -73,7 +75,7 @@ grades:
   D: 60
 
 # How often cards are recomputed: when the app version has new messages, and
-# at least this often regardless (ranges move on even without new data).
+# at least this often regardless (the reference data moves on even without new messages).
 refresh_hours: 6
 all_versions_refresh_hours: 24   # all-versions cards (their own worker job): once a day is plenty
 # ...but not more often than this, so busy app versions don't keep the worker

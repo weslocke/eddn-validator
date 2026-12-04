@@ -38,7 +38,7 @@ send? Pick an application, then a version.</p>
     <thead><tr><th>Version</th><th>Last seen</th><th>Grade</th><th class="num">Score</th><th class="num">Messages</th></tr></thead>
     <tbody id="version-rows"></tbody>
   </table></div>
-  <p class="muted">Each version links to its scorecard, which covers all of its messages on file.</p>
+  <p class="muted">Each version links to its scorecard, which covers all of its messages on file (reference apps: the last 7 days).</p>
 </div>
 
 <div class="panel">
@@ -69,7 +69,7 @@ send? Pick an application, then a version.</p>
       <td class="num" data-sort="{{ a.messages }}">{{ "{:,}".format(a.messages) }}</td>
       {% if a.all %}
       <td data-sort="{{ a.all.score if a.all.score is not none else -1 }}"><a href="/card/{{ a.id }}?v=*"><span class="status {{ grade_status(a.all.grade) }}">{{ a.all.grade or "not graded" }}{% if a.all.score is not none %} · {{ "%.1f" | format(a.all.score) }}{% endif %}</span></a>
-          <br><span class="muted" tabindex="0" data-tip="{{ TIPS.all_versions }}">all versions{% if a.has_card and a.grade %} · current {{ a.latest }}: {{ a.grade }} {{ "%.1f" | format(a.score) }}{% endif %}</span>
+          <br><span class="muted" tabindex="0" data-tip="{{ TIPS.all_versions }}">all versions{% if a.has_card and a.grade %} · newest graded {{ a.latest }}: {{ a.grade }} {{ "%.1f" | format(a.score) }}{% endif %}</span>
           {% if a.all.weak_spots %}<br><span class="weak" tabindex="0" data-tip="{{ a.all.weak_spots | weak_tip }}">{{ a.all.weak_spots | length }} weak spot{{ "s" if a.all.weak_spots | length > 1 }}</span>{% endif %}</td>
       {% else %}
       <td data-sort="{{ a.score if a.score is not none else (-1 if a.has_card else -2) }}">{% if a.has_card %}<a href="/card/{{ a.id }}?v={{ a.latest | urlencode }}"><span class="status {{ grade_status(a.grade) }}">{{ a.grade or "not graded (too few messages)" }}{% if a.score is not none %} · {{ "%.1f" | format(a.score) }}{% endif %}</span></a>

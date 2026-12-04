@@ -159,7 +159,7 @@ def import_file(job: tuple[str, str, date]) -> tuple[str, int, int, int, str | N
                             # an Odyssey client marks its data with odyssey=true.
                             branch = "live"
                         if branch != "live":
-                            continue    # live game only, systems included (DESIGN §24)
+                            continue    # live game only, systems included
                         event = message.get("event")
                         event_type = f"journal/1:{event}" if isinstance(event, str) else "?"
                         if category == "Journal.ApproachSettlement":

@@ -33,7 +33,8 @@
 {% if layer == "rules" %}
 <h1>Rules: following EDDN's written rules</h1>
 <p class="sub">{{ weight }}% of each event type's score.</p>
-<p class="vs"><strong>Compared with:</strong> EDDN's documentation, each message checked on its own.</p>
+<p class="vs"><strong>Compared with:</strong> EDDN's documentation, plus a few checks that follow from it or from how the game works.
+Each message is checked on its own.</p>
 <div class="how"><strong>How this layer is scored</strong>
 <p>It goes by the share of messages that break each rule, not by whether a rule is broken at all. Each rule takes off
 its share of messages, in full for a serious rule and half for a minor one; notes take off nothing. Rules add up, and
@@ -47,7 +48,8 @@ each message against them, one message at a time.</p>
 <p>A <strong>Serious</strong> rule counts fully against the score, a <strong>Minor</strong> one counts half,
 and a <strong>Note</strong> is shown on the scorecard but never counted. A rule is serious when it breaks something
 EDDN says an app must do, or leaves the data wrong for whoever uses it, and the check cannot be mistaken; minor when
-the check is a strong guess, or the rule is advice; a note when it is worth knowing but not a fault. Each finding on a scorecard also
+the check is a strong guess, or the rule is something EDDN says an app should do; a note when it is advice or worth
+knowing, or when Behaviour already scores it. Each finding on a scorecard also
 shows how often the established apps break the same rule, for fairness.</p>
 <p>The {{ total }} rules checked, in plain English. The <a href="/about/technical">technical reference</a> lists each
 one's exact definition, schemas, severity weight and source, along with every scoring parameter.</p>
@@ -114,17 +116,17 @@ compares it with what the established apps send in the same field.</p>
 <ul class="items">
   <li><span class="tag error">Serious</span><span><strong>Wrong kind of value.</strong> For example text where every established app sends a number, or a number where they send yes/no.</span></li>
   <li><span class="tag warning">Minor</span><span><strong>Unfamiliar form.</strong> A value written in a way no established app writes it, such as a translated display name where they send the game's internal name.</span></li>
-  <li><span class="tag warning">Minor</span><span><strong>Numbers wildly out of range.</strong> More than {{ far }} times the spread of what the established apps report, or the wrong sign: the kind of gap that means wrong units.</span></li>
+  <li><span class="tag warning">Minor</span><span><strong>Numbers wildly out of range.</strong> More than {{ far }} times the spread of what the established apps report, or the wrong sign, or a percentage where they send a fraction: the kind of gap that means wrong units.</span></li>
   <li><span class="tag info">Note</span><span><strong>New value in a familiar form.</strong> A star type or faction state the established apps haven't sent yet, written the same way theirs are. Elite has many rare but real values.</span></li>
-  <li><span class="tag info">Note</span><span><strong>Number outside the reference range.</strong> Beyond the lowest or highest value the established apps have sent recently, but short of the "wildly" line. The range is a sample, not a limit: rare but real bodies and prices land here, so it is shown and not counted.</span></li>
+  <li><span class="tag info">Note</span><span><strong>Number outside the reference range.</strong> More than {{ margin }}% of their spread beyond the lowest or highest value the established apps have sent recently, but short of the "wildly" line. The range is a sample, not a limit: rare but real bodies and prices land here, so it is shown and not counted.</span></li>
   <li><span class="tag info">Note</span><span><strong>Different capital letters</strong> from the established apps.</span></li>
 </ul>
 <h2>Which fields get a list of known values</h2>
 <p>Only fields with a limited set of possible values (fewer than {{ enum_max }}, and at least {{ enum_min }} examples
 from the established apps): things like star type, planet type, economy, faction state or ship name.
-Every value the established apps have sent over the last six months counts as known.</p>
+Every value seen in hourly samples of the established apps' messages over the last six months counts as known.</p>
 <h2>Never checked this way</h2>
-<p>These are open-ended, so any value is allowed:</p>
+<p>These are open-ended, so only the kind of value (text or number) is checked:</p>
 <ul class="cols">{% for n in never %}<li>{{ n }}</li>{% endfor %}</ul>
 
 {% elif layer == "pairing" %}
@@ -132,9 +134,11 @@ Every value the established apps have sent over the last six months counts as kn
 <p class="sub">{{ weight }}% of each event type's score.</p>
 <p class="vs"><strong>Compared with:</strong> the reference record for the same system, body or station, one message
 at a time. Each place has one agreed record, built from all the reference apps' reports of it; details they disagree
-about are left out. Six reports about the same body are six comparisons.</p>
+about are left out (for stations, which change, the newest report is used). Six reports about the same body are six comparisons.</p>
 <div class="how"><strong>How this layer is scored</strong>
-<p>It goes by the share of paired messages that disagree with the reference record on at least one detail. Market
+<p>It goes by the share of comparisons that disagree with the reference record on at least one detail. One message can
+make two: a planet scan is compared on its system and on the planet, so a scan that is right about one and wrong about
+the other counts as half wrong. Market
 comparisons count half, since prices can move between two players' visits. Messages about places no reference app has
 reported are not paired and do not affect the score.</p>
 <p class="sub">Example: 200 of an app's FSDJump messages could be paired, and 10 of them give a system position that
@@ -148,10 +152,10 @@ and mixed-up names.</p>
 established apps disagree among themselves about a detail, that detail is not used.</p>
 <h2>What is compared</h2>
 <ul class="items">
-  <li><span class="tag warning">Scored</span><span><strong>Star systems:</strong> the system's name and its position in the galaxy, for the same system ID.</span></li>
+  <li><span class="tag warning">Scored</span><span><strong>Star systems:</strong> the system's name and its position in the galaxy, for the same system ID. If no established app has reported that ID, the name and position are looked up instead, which can show that the ID is wrong.</span></li>
   <li><span class="tag warning">Scored</span><span><strong>Route plans:</strong> the name and position of every system along a planned route.</span></li>
   <li><span class="tag warning">Scored</span><span><strong>Planets, moons and stars:</strong> the body's name and its fixed details (listed below).</span></li>
-  <li><span class="tag warning">Scored</span><span><strong>Stations:</strong> the station's name and type as they were when the app reported it (stations get renamed and rebuilt, so a report from before a change is judged against the old name), if the established apps saw it within a week of the report, and which star system it is in (when the app names the same station: the game reissues some ID numbers to new stations). Fleet carriers, megaships, rescue ships and PowerPlay Stronghold Carriers move between systems, so their system is not compared. Temporary mission stations are skipped, and so are colonisation's construction sites and colonisation ships, whose ID numbers the game reuses for new stations elsewhere.</span></li>
+  <li><span class="tag warning">Scored</span><span><strong>Stations:</strong> the station's name and type as they were when the app reported it (stations get renamed and rebuilt, so a report from before a change is judged against the old name), if the established apps saw it within a week of the report, and which star system it is in (when the app names the same station; for stations built by colonisation, also only within that week, since the game reissues their ID numbers). Fleet carriers, megaships and PowerPlay Stronghold Carriers move between systems, so their system is not compared. Stronghold Carriers' names are not compared either, since the game translates them. Temporary mission stations are skipped, and so are rescue ships, colonisation's construction sites and colonisation ships, whose ID numbers the game changes or reuses.</span></li>
   <li><span class="tag warning">Counts half</span><span><strong>Markets:</strong> the goods on sale and their buy and sell prices, when an established app reported the same market within five minutes. Counts half, because prices can change between two players' visits.</span></li>
 </ul>
 <p>Messages from the Legacy galaxy (the old Horizons 3.8 game) are compared on star systems only. The stars are the same
@@ -180,14 +184,16 @@ then, so only the amount <strong>above</strong> what the established apps themse
 message, counts against the score.</p>
 <h2>What is measured</h2>
 <ul class="items">
-  <li><span class="tag warning">Scored</span><span><strong>Duplicates:</strong> the identical message sent again.</span></li>
+  <li><span class="tag warning">Scored</span><span><strong>Duplicates:</strong> the identical message sent again within 24 hours.</span></li>
   <li><span class="tag warning">Scored</span><span><strong>Late data:</strong> messages that reach EDDN more than {{ stale }} minutes after the event happened. Late data can be stale (a market's prices have moved on).</span></li>
   <li><span class="tag warning">Scored</span><span><strong>Times in the future:</strong> a message stamped more than {{ future }} minutes after EDDN received it, usually local time mislabelled as universal time.</span></li>
-  <li><span class="tag warning">Scored</span><span><strong>Bursts:</strong> {{ burst }} or more messages of one kind in a single second, usually an app replaying old game files all at once.</span></li>
-  <li><span class="tag info">Note</span><span><strong>Re-sending too soon:</strong> the same message sent again 25 to 150 seconds later. EDDN asks apps to wait at least a minute before retrying.</span></li>
+  <li><span class="tag warning">Scored</span><span><strong>Bursts:</strong> {{ burst }} or more messages of one kind in a single second, usually an app replaying old game files all at once. Counted across everyone using the app version, so a very busy app can reach this without any replay.</span></li>
+  <li><span class="tag info">Note</span><span><strong>Quick re-sends:</strong> the same message sent again 25 to 150 seconds later. EDDN asks apps to wait at least a minute before retrying.</span></li>
 </ul>
+<p>Late and future-dated messages that arrived during EDDN's own outages are not counted.</p>
 <h2>The comparison</h2>
-<p>For each kind of message, the highest rate among the established apps is the allowance. {{ excluded }} is left
+<p>For each kind of message, the highest rate among the established apps is the allowance (their
+overall rate, when none of them sends enough of that kind). {{ excluded }} is left
 out of that allowance, because it deliberately re-sends old game files when it starts, which would make the
 allowance too generous.</p>
 {% endif %}

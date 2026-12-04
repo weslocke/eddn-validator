@@ -367,7 +367,7 @@ def merge_static(body: dict, new: dict) -> None:
 
 
 def store(conn: psycopg.Connection, batch: Batch) -> None:
-    """Merge a batch into the fact tables (the worker is the only writer)."""
+    """Merge a batch into the fact tables (the worker and the import processes write)."""
     if batch.systems:
         existing = {row[0]: row for row in lookup(
             conn, "SELECT system_address, star_system, star_pos, obs_count, ref_groups, conflict,"
