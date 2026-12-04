@@ -88,13 +88,13 @@ def main(argv: list[str] | None = None) -> None:
                           help="run one job (partitions, releases, retention, pairing, bad_data,"
                                " profiles, scorecards, all_versions, analyze, outrider_days) and exit")
     args = parser.parse_args(argv)
+    if args.env_file:   # first: it can set LOG_LEVEL
+        load_env_file(args.env_file)
 
     logging.basicConfig(
         level=os.environ.get("LOG_LEVEL", "INFO").upper(),
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
-    if args.env_file:
-        load_env_file(args.env_file)
     settings = Settings.from_env()
 
     if args.command == "bootstrap":

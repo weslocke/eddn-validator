@@ -64,6 +64,7 @@ RULE_GROUPS: list[tuple[str, list[tuple[str, str]]]] = [
         ("GEN-026", "The Horizons and Odyssey flags make sense together."),
         ("GEN-028", "The Horizons flag is never \"no\" for the current game, which always has Horizons."),
         ("GEN-029", "The game version is the one the event came from, not an older one."),
+        ("GEN-029B", "The game version is the one the event came from, not a newer one."),
         ("GEN-027", "The Horizons flag is included where the format allows it."),
         ("GEN-027J", "Journal messages include the Horizons flag."),
         ("JNL-001", "Codex discoveries are better sent on the codex channel than the general one."),

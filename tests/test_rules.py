@@ -126,6 +126,7 @@ CASES = [
     ("GEN-024", mutate("journal/1", lambda m: m.update(timestamp="2024-10-12T15:26:12Z"))),
     ("GEN-028", mutate("navroute/1", lambda m: m.update(horizons=False, odyssey=False))),
     ("GEN-029", envelope("navroute/1", gameversion="4.0.0.1809", gamebuild="r306846/r0 ")),
+    ("GEN-029B", mutate("navroute/1", lambda m: m.update(timestamp="2026-10-13T12:00:00Z"), gameversion="4.4.2.1")),
     ("GEN-025", envelope("journal/1", gameversion="3.8.0.407")),
     ("GEN-026", mutate("journal/1", lambda m: m.update(horizons=False))),
     ("GEN-027", mutate("commodity/3", lambda m: m.pop("horizons"))),
@@ -386,6 +387,18 @@ def test_gen028_exceptions():
     assert "GEN-028" not in ids(mutate("journal/1", lambda m: m.update(off), gameversion="3.8.0.407"))
     both = ids(mutate("journal/1", lambda m: m.update(horizons=False, odyssey=True)))
     assert "GEN-026" in both and "GEN-028" not in both                                           # counted once
+
+
+def test_gen029b_newer_version_than_the_event():
+    def at(gv, ts, **header):
+        return "GEN-029B" in ids(mutate("journal/1", lambda m: m.update(timestamp=ts), gameversion=gv, **header))
+    assert at("4.4.2.1", "2023-08-31T19:24:54Z")
+    assert at("9.9.9.9", "2026-10-01T12:00:00Z")          # unknown, so newer than the last one listed
+    assert not at("4.4.2.1", "2026-10-23T09:00:00Z")      # release day: within the grace period
+    assert not at("4.4.2.1", "2026-11-08T19:49:06Z")
+    assert not at("4.0.0.1809", "2024-10-12T15:26:12Z")   # its own version
+    assert not at("4.3.3.0", "2024-10-12T15:26:12Z")      # release date not known
+    assert not at("4.4.1.0", "2026-08-20T12:00:00Z", gamebuild="r332668/r0 ")   # the beta
 
 
 def test_gen029_compares_with_the_game_at_the_time_of_the_event():

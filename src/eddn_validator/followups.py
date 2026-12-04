@@ -64,7 +64,9 @@ def after_backfill(settings: Settings) -> None:
 
 
 def _rescore(conn: psycopg.Connection) -> None:
-    n = conn.execute("UPDATE scorecards SET computed_at = computed_at - interval '7 hours'").rowcount
+    # All-versions cards refresh daily, the others every 6 hours.
+    n = conn.execute("UPDATE scorecards SET computed_at = computed_at - CASE WHEN version = '*'"
+                     " THEN interval '25 hours' ELSE interval '7 hours' END").rowcount
     log.info("%d scorecards marked due; the worker rebuilds them over its next runs", n)
 
 
@@ -177,7 +179,7 @@ def rebuild_other_cards(settings: Settings, limit: int | None = None) -> None:
             """
             SELECT a.id, a.software_name, a.ref_group, v.version
               FROM app_versions v JOIN apps a ON a.id = v.app_id
-             WHERE a.ref_group IS NULL AND v.last_seen > now() - interval '183 days'
+             WHERE a.ref_group IS NULL AND v.last_seen > now() - interval '180 days'
              ORDER BY v.msg_count, v.last_seen DESC
              LIMIT %s
             """, (limit,)).fetchall()

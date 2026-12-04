@@ -194,8 +194,9 @@ BETA_BUILDS = frozenset({
     ("4.1.3.0", "r316037/r0"), ("4.0.0.1903", "r308286/r0"),
 })
 # When each live game version went out, as first seen in the reference apps' own messages. An
-# update is compulsory, so an event after one cannot come from an older version (GEN-029). Add a
-# line for each game update; until then GEN-029 still catches versions older than the last line.
+# update is compulsory, so an event after one cannot come from an older version (GEN-029), nor an
+# event before one from that version or a newer one (GEN-029B). Add a line for each game update;
+# until then GEN-029 still catches versions older than the last line.
 LIVE_RELEASES = tuple((version, datetime(*when, tzinfo=timezone.utc)) for version, when in (
     ((4, 3, 3, 0), (2026, 6, 4)),          # live by then (the oldest message on file)
     ((4, 4, 0, 1), (2026, 7, 1, 14)),
@@ -458,6 +459,22 @@ def gameversion_outdated(ctx: Ctx) -> str | None:
     if current and version < current[-1]:
         return (f"gameversion {ctx.gv.strip()!r} on an event of {ctx.msg_ts:%Y-%m-%d}, when the game was"
                 f" already at {'.'.join(map(str, current[-1]))}")
+    return None
+
+
+@check("GEN-029B")
+def gameversion_from_the_future(ctx: Ctx) -> str | None:
+    m = PLAIN_GV.match(ctx.gv.strip())
+    if not m or ctx.is_test or not ctx.msg_ts:
+        return None
+    if (ctx.gv.strip(), str(ctx.gamebuild or "").strip()) in BETA_BUILDS:   # out before the release
+        return None
+    version = tuple(int(x) for x in m.groups())
+    # The first line is only "live by then", so it says nothing about when that version came out.
+    released = [since for v, since in LIVE_RELEASES[1:] if v <= version]
+    if released and ctx.msg_ts < released[-1] - RELEASE_GRACE:
+        return (f"gameversion {ctx.gv.strip()!r} on an event of {ctx.msg_ts:%Y-%m-%d}, before that version"
+                f" came out ({released[-1]:%Y-%m-%d})")
     return None
 
 

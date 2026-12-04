@@ -145,6 +145,11 @@ GEN-029:
   fails: {header: {gameversion: 4.0.0.1809}, message: {timestamp: "2026-10-13T12:00:00Z"}}
   passes: {header: {gameversion: 4.0.0.1809}, message: {timestamp: "2024-10-12T15:26:12Z"}}
 
+GEN-029B:
+  how: "gameversion is a live version that came out more than a day after the event happened. It usually means the sender read old data, such as an old journal or a leftover Market.json, and tagged it with the version of the game running now. Versions older than 4.4.0.1 (1 July 2026), known beta builds and the /test schemas are not checked."
+  fails: {header: {gameversion: 4.4.2.1}, message: {timestamp: "2024-10-12T15:26:12Z"}}
+  passes: {header: {gameversion: 4.0.0.1809}, message: {timestamp: "2024-10-12T15:26:12Z"}}
+
 GEN-030:
   how: "A SystemAddress (id64) encodes the boxel, a cube of the galaxy, that its system lies in. Fails when the StarPos sent with it lies more than 0.5 ly outside that cube, so one of the two is from another system, often the previous one after a jump. Checked for the message and for each NavRoute hop. A StarPos more than 1,000,000 ly from Sol on any axis fails whatever the SystemAddress."
   fails: {message: {StarSystem: Sol, SystemAddress: 10477373803, StarPos: [100.0, 0.0, 0.0]}}

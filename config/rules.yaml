@@ -160,6 +160,12 @@ rules:
     title: gameversion must be the version the event came from (not one replaced before it happened)
     source: Dev:242-246
     bad_data: "New events tagged with an outdated game version"
+  GEN-029B:
+    severity: error
+    schemas: "*"
+    title: gameversion must be the version the event came from (not one released after it happened)
+    source: Dev:242-246
+    bad_data: "Old events tagged with a newer game version"
   GEN-030:
     severity: error
     schemas: "*"

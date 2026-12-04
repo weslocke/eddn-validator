@@ -29,6 +29,7 @@ import multiprocessing as mp
 import re
 import time
 import urllib.request
+from collections import Counter
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
@@ -52,6 +53,8 @@ GW_RE = re.compile(r'"gatewayTimestamp"\s*:\s*"([^"]+)"')
 FACT_CATEGORIES = {"Journal.FSDJump", "Journal.Location", "Journal.CarrierJump",
                    "Journal.Scan", "Journal.Docked"}
 FACTS_FLUSH = 50_000
+REFERENCE_MIN_AGE = timedelta(days=3)   # a day's files appear one by one, about a day after it ends
+LIVE_FILES_PER_DAY = 22   # the fewest on any day from June to December 2026
 REFERENCE_CHUNK = 20_000   # rows per COPY in reference mode (big files stay in bounded memory)
 HEARTBEAT = "archive_import_heartbeat"            # first pass: pauses pairing, bad data and the size guard
 REFERENCE_HEARTBEAT = "archive_reference_heartbeat"  # second pass: pauses bad data and the size guard
@@ -140,6 +143,13 @@ def list_files(since: date, until: date, include_test: bool) -> list[tuple[str, 
                 files.append((url + m.group(1), m["cat"], day))
         month = date(month.year + (month.month == 12), month.month % 12 + 1, 1)
     return sorted(set(files), key=lambda f: (f[2], f[1]))
+
+
+def missing_days(files: list[tuple[str, str, date]], since: date, until: date) -> list[date]:
+    """Days in the range whose live files are not all published (the number of Test-* files varies)."""
+    per_day = Counter(day for _, category, day in files if not category.startswith("Test-"))
+    days = [since + timedelta(days=i) for i in range((until - since).days + 1)]
+    return [d for d in days if per_day[d] < LIVE_FILES_PER_DAY]
 
 
 def newest_first(files: list[tuple[str, str, date]]) -> list[tuple[str, str, date]]:
@@ -376,9 +386,9 @@ def import_archive(settings: Settings, since: date, until: date, workers: int = 
                    include_test: bool = True, categories: set[str] | None = None,
                    reference: bool = False) -> int:
     """Returns the number of files that failed (they stay unrecorded, so a re-run retries them)."""
-    if reference and until >= datetime.now(timezone.utc).date():
-        raise SystemExit("reference mode replaces the listener's data for whole days:"
-                         " --until must be before today (UTC)")
+    if reference and until > datetime.now(timezone.utc).date() - REFERENCE_MIN_AGE:
+        raise SystemExit("--reference replaces the listener's data for whole days, and a day's files"
+                         f" take time to appear: --until must be at least {REFERENCE_MIN_AGE.days} days ago (UTC)")
     if reference and (categories or not include_test):
         # The reference pass first deletes every reference-app message for the range; with
         # only some files re-imported the rest would be lost.
@@ -386,6 +396,9 @@ def import_archive(settings: Settings, since: date, until: date, workers: int = 
                          " --category or --no-test")
     # List the files first: if the archive is unreachable, nothing has been deleted yet.
     listed = list_files(since, until, include_test)
+    if reference and (missing := missing_days(listed, since, until)):
+        raise SystemExit("nothing was deleted: the archive does not have all its files for"
+                         f" {', '.join(map(str, missing))}")
     with db.connect(settings, application_name="import-archive") as conn:
         window = coverage(conn)
         table = "archive_reference_imports" if reference else "archive_imports"

@@ -104,8 +104,8 @@ Any command can run outside Docker with `--env-file .env`, e.g.
 
 A second pass, `import-archive --reference --since <day> --until <day>`, stores
 the reference apps' own messages for those days. **It first deletes the ones the
-listener stored for them**, so always give `--until`, at least three days ago (a
-day's files appear about a day after it ends). It is only needed for days the
+listener stored for them**, so `--until` must be at least three days ago, and it
+refuses to start if the archive is missing any of the days. It is only needed for days the
 listener missed or only partly covered, and can be resumed.
 
 Afterwards, `pair-backlog` pairs all the imported history in one go, and

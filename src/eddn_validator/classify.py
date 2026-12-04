@@ -130,9 +130,10 @@ def classify(envelope: dict) -> Classified:
     game_version = _text(header.get("gameversion"), MAX_GAME) if "gameversion" in header else None
     game_build = _text(header.get("gamebuild"), MAX_GAME) if "gamebuild" in header else None
 
+    version = _text(header.get("softwareVersion"), MAX_VERSION) or ""
     return Classified(
         software_name=_text(header.get("softwareName"), MAX_NAME) or "",
-        software_version=_text(header.get("softwareVersion"), MAX_VERSION) or "",
+        software_version=version if version != "*" else "'*'",   # "*" is the all-versions card's key
         schema_ref=schema_ref,
         schema_name=schema_name,
         is_test=is_test,

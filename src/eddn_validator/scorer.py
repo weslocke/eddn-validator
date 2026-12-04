@@ -739,8 +739,8 @@ class Scorer:
         return written
 
 
-# The version key of an app's all-versions card: every version on file scored together. Not a
-# real softwareVersion (those never contain "*" alone), and never in app_versions.
+# The version key of an app's all-versions card: every version on file scored together. Never a
+# stored softwareVersion: classify() renames one that is just "*".
 ALL_VERSIONS = "*"
 
 

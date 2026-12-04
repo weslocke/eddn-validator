@@ -263,3 +263,27 @@ def test_conflict_heals_only_with_two_apps_or_the_held_value():
     assert run("New Name", (9.0, 9.0, 9.0), ["EDMC"])[5] is True              # one app, new value: still disputed
     assert run("New Name", (9.0, 9.0, 9.0), ["EDMC", "EDDiscovery"])[5] is False  # two apps agree: healed
     assert run("Old Name", (1.0, 2.0, 3.0), ["EDMC"])[5] is False             # confirms the held value: healed
+
+
+def test_reference_import_refuses_days_the_archive_does_not_have():
+    from datetime import date, datetime, timedelta, timezone
+
+    import pytest
+
+    from eddn_validator import import_archive as ia
+    days = [date(2026, 10, 1) + timedelta(days=i) for i in range(4)]
+    files = [(f"u{d}{i}", "Journal.Scan", d) for d in (days[0], days[1]) for i in range(22)]
+    files += [(f"t{i}", "Test-Scan", days[3]) for i in range(30)]       # test files do not count
+    files += [("part", "Journal.Scan", days[2])]
+    assert ia.missing_days(files, days[0], days[3]) == [days[2], days[3]]     # partly published, absent
+    assert ia.missing_days(files, days[0], days[1]) == []
+    today = datetime.now(timezone.utc).date()
+    with pytest.raises(SystemExit, match="3 days ago"):
+        ia.import_archive(None, today - timedelta(days=9), today - timedelta(days=1), reference=True)
+
+
+def test_version_star_is_not_the_all_versions_key():
+    from eddn_validator.classify import classify
+    env = {"$schemaRef": "https://eddn.edcd.io/schemas/journal/1",
+           "header": {"softwareName": "x", "softwareVersion": "*"}, "message": {"event": "Scan"}}
+    assert classify(env).software_version == "'*'"
