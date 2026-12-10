@@ -1,6 +1,6 @@
 # EDDN Validator: design
 
-Status: **built and deployed**, 2026-10-13; last updated 2026-12-04. §1–§13 are the original plan; where a later section differs, the later one is right. Main changes: retention §15, §24, §25; rules §16, §17, §27–§30, §33, §36, §39; pairing §17, §22, §28, §33–§35; scoring §14, §22, §31; one card per version §21, plus all-versions cards §37; site §20, §26, §32; Outrider page §38; bad-data list §39.
+Status: **built and deployed**, 2026-10-13; last updated 2026-12-10. §1–§13 are the original plan; where a later section differs, the later one is right. Main changes: retention §15, §24, §25; rules §16, §17, §27–§30, §33, §36, §39; pairing §17, §22, §28, §33–§35; scoring §14, §22, §31; one card per version §21, plus all-versions cards §37; site §20, §26, §32; Outrider page §38; bad-data list §39; game releases and betas found automatically §40.
 
 Research inputs, all in `docs/research/` (working notes, kept out of the public repository):
 
@@ -573,7 +573,7 @@ Source: `docs/research/edcd-github-updates.md`.
 | Rule | Severity | What it checks |
 |---|---|---|
 | GEN-040 | warning (was error, §27) | No repeated items in arrays the schemas mark unique. On real traffic it fires for most busy senders, the reference apps included. |
-| GEN-014B | warning | Known beta builds on live schemas. Frontier's betas no longer say "beta". The build Frontier reused for a live release (r330116) is excluded. |
+| GEN-014B | warning | Known beta builds on live schemas. Frontier's betas no longer say "beta". The build Frontier reused for a live release (r330116) is excluded. New betas are found automatically (§40). |
 | GEN-041 | info | MarketID 2⁶⁴ − 1 (the game's no-market value). |
 | OUT-003 | warning | Repeated module `id`s in `outfitting/3`. Names legitimately repeat. |
 | SCO-001, 002, 004, 005 | | `scanorganic/1`: `Body` not renamed, empty `BodyName`, latitude/longitude out of range (also codexentry and approachsettlement), Variant not of the Species (info). |
@@ -977,7 +977,7 @@ A service that stores EDDN data reported faults that an A-grade card did not sho
 
 **New rules**
 - **GEN-028** (serious): `horizons: false` on live, journal-sourced data. Every live LoadGame has Horizons true. `odyssey: false` with `horizons: true` is normal (no Odyssey) and passes. Same exceptions as GEN-026, which keeps the pair with `odyssey: true`, so nothing is counted twice. In two days the reference apps sent no such message in about 1.6 million. On seven days from June to November, EDDiscovery, EDDLite and EDO Materials Helper sent 130 in about 2.3 million journal messages.
-- **GEN-029** (serious): a gameversion that a compulsory update had replaced more than a day before the event. `rules.LIVE_RELEASES` lists when each version went out, from the reference apps' own messages. **Add a line for each game update**; until then only versions older than the last line are caught. The only reference-app hits are from "EDMC 5.13.1", a steady stream of market messages tagged 4.1.2.100; it is not a current reference version.
+- **GEN-029** (serious): a gameversion that a compulsory update had replaced more than a day before the event. `rules.LIVE_RELEASES` lists when each version went out, from the reference apps' own messages. Since 2026-12-10 new releases are added automatically (§40). The only reference-app hits are from "EDMC 5.13.1", a steady stream of market messages tagged 4.1.2.100; it is not a current reference version.
 - **GEN-029B** (serious): the reverse, an old event tagged with a version that came out more than a day after it. Mostly leftover Market.json, Outfitting.json or Shipyard.json files sent under the running game's version. Also uses `LIVE_RELEASES`. EDMC sent 313 in 30 days, so it also counts on reference apps' cards.
 - **GEN-024** (note): an event more than 30 days old, replayed. Allowed, and some services do it by design (EDAstro), so it is only a note; the lateness itself still counts in the behaviour layer.
 
@@ -986,3 +986,18 @@ SrvSurvey-XP's 17 messages were one route re-sent: while replaying a 2024 journa
 **The list.** Rules with a `bad_data` label in `rules.yaml` are the ones whose failure puts wrong data into a listener's database. The worker's `bad_data` job (every 10 minutes) checks every message from the other apps once, in id order, and keeps daily counts with an example in `bad_data` (migration 0016). /test schemas are skipped, and it pauses during both archive-import passes (pairing only during the first). The card lists them with pairing's disagreements, which already cover every message, and the header links to the list beside the grade. Notes are listed but do not raise the flag. Nothing here is scored again: the rules and pairing layers already do that.
 
 After changing a labelled rule, run `scan-bad-data --restart` to count history again, then `rebuild-cards`.
+
+## 40. Game releases and betas found automatically (2026-12-10)
+
+GEN-029 and GEN-029B need to know when each live game version went out, and GEN-014B and GEN-029B which client builds were betas. Both were hand-kept lists in `rules.py` (`LIVE_RELEASES`, `BETA_BUILDS`), with a line added after each update. Until someone added it, GEN-029 missed the new version, and a beta was missed altogether. The Law and Disorder beta (4.5.0.0, build r337208/r0, 2026-12-04 to 12-09) said plain "4.5.0.0", and about 4,000 of its messages went to live schemas before anyone noticed.
+
+**How.** The worker's `game_versions` job (`releases.py`, hourly) keeps `game_version_hours` (migration 0017): per complete hour, the live-schema messages each reference app group sent per gameversion and gamebuild. Only events sent within the hour they happened count, so a replayed journal does not look like a running client. It takes about 3 seconds a day. The first run counts the last 190 days. From those hours, `decide()` finds:
+
+- **a release:** a version newer than the current live one becomes live in the first hour it carries at least half of the reference traffic, from 200 or more messages and at least two reference app groups. It went out in the earliest hour of the day before in which it had a tenth of the traffic and 20 or more messages. Updates are compulsory, so a release takes over within an hour or two of the servers coming back;
+- **a beta:** a build of a version newer than the live one, seen in at least 6 hours while staying under a tenth of the reference traffic. A build that later becomes the live one is not a beta: Frontier reused 4.4.0.0's beta build id for the release. A running beta is therefore known within about 6 hours, before its release.
+
+The results go into `game_releases`. Before each worker job, and before `scan-bad-data`, `rebuild-cards`, `scorecard` and `rules-report`, `releases.apply()` merges them into the rules' lists. The hand-kept lists stay as the verified history, and a version they already have keeps its date.
+
+**Counting again.** The bad-data scan reads each message once, so messages checked before a release or beta was known were checked against the old lists. When the job stores something new, `bad_data.recount()` counts only the rules involved again, from the day it starts up to the scan's watermark, in one transaction: GEN-029 and GEN-029B from a release's first hour, and GEN-014B and GEN-029B from a beta's first hour.
+
+**Checked against history.** Run over June to December 2026 with only the first hand-kept line given, it found every hand-kept release with the same build. Five match the hand-kept hour, and three are one hour earlier (the hour with a tenth of the traffic). It found all three betas in that period (4.4.0.0 r329880, 4.4.1.0 r332668, 4.5.0.0 r337208) and nothing else. It also found 4.4.0.0 (r330116/r0) live from 2026-06-30 17:00 UTC, which the hand-kept list lacked. That line is now added.

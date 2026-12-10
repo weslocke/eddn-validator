@@ -17,6 +17,7 @@ import json
 import logging
 import time
 from collections.abc import Iterable
+from datetime import date, datetime, timezone
 
 import psycopg
 
@@ -58,6 +59,22 @@ def tally(rules: list[Rule], rows: Iterable[tuple]) -> dict[tuple, list]:
     return out
 
 
+def _store(conn: psycopg.Connection, found: dict[tuple, list]) -> None:
+    if not found:
+        return
+    with conn.cursor() as cur:
+        cur.executemany(
+            """
+            INSERT INTO bad_data (app_id, software_version, rule, event_type, day,
+                                  messages, first_seen, last_seen, detail, example)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (app_id, software_version, rule, event_type, day) DO UPDATE SET
+                messages = bad_data.messages + EXCLUDED.messages,
+                first_seen = LEAST(bad_data.first_seen, EXCLUDED.first_seen),
+                last_seen = GREATEST(bad_data.last_seen, EXCLUDED.last_seen)
+            """, [(*key, *entry) for key, entry in found.items()])
+
+
 def scan(conn: psycopg.Connection, rules: list[Rule], deadline: float) -> int:
     """Check messages after the watermark. Counts and watermark commit together, so a message
     is counted exactly once."""
@@ -75,18 +92,7 @@ def scan(conn: psycopg.Connection, rules: list[Rule], deadline: float) -> int:
             break
         found = tally(rules, rows)
         with conn.transaction():
-            if found:
-                with conn.cursor() as cur:
-                    cur.executemany(
-                        """
-                        INSERT INTO bad_data (app_id, software_version, rule, event_type, day,
-                                              messages, first_seen, last_seen, detail, example)
-                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                        ON CONFLICT (app_id, software_version, rule, event_type, day) DO UPDATE SET
-                            messages = bad_data.messages + EXCLUDED.messages,
-                            first_seen = LEAST(bad_data.first_seen, EXCLUDED.first_seen),
-                            last_seen = GREATEST(bad_data.last_seen, EXCLUDED.last_seen)
-                        """, [(*key, *entry) for key, entry in found.items()])
+            _store(conn, found)
             _set_state(conn, STATE, rows[-1][0])
         done += len(rows)
         if done % (100 * CHUNK) == 0:
@@ -114,6 +120,42 @@ def run(conn: psycopg.Connection, settings: Settings, max_seconds: float = MAX_S
         started = time.monotonic()
         n = scan(conn, rules_for(settings), started + max_seconds)
         log.info("bad data: %d messages checked in %.0fs", n, time.monotonic() - started)
+    finally:
+        conn.execute("SELECT pg_advisory_unlock(%s)", (LOCK,))
+
+
+def recount(conn: psycopg.Connection, settings: Settings, rule_ids: set[str], since: date) -> int:
+    """Count these rules again from the start of `since` up to the scan's watermark, in one
+    transaction. releases.py calls it when it finds a game release or a beta: the messages checked
+    before it knew were checked against the old lists (DESIGN §40)."""
+    rules = [r for r in rules_for(settings) if r.id in rule_ids]
+    if not rules:
+        return 0
+    conn.execute("SELECT pg_advisory_lock(%s)", (LOCK,))
+    try:
+        last = _get_state(conn, STATE)
+        start = datetime(since.year, since.month, since.day, tzinfo=timezone.utc)   # gateway days are UTC
+        first = conn.execute("SELECT min(id) FROM messages WHERE gw_ts >= %s", (start,)).fetchone()[0]
+        done, pos = 0, (first or last + 1) - 1
+        with conn.transaction():
+            conn.execute("DELETE FROM bad_data WHERE rule = ANY(%s) AND day >= %s",
+                         ([r.id for r in rules], since))
+            while True:
+                rows = conn.execute(
+                    """
+                    SELECT id, gw_ts, app_id, software_version, event_type, payload
+                      FROM messages
+                     WHERE id > %s AND id <= %s AND NOT is_big3 AND NOT is_test
+                     ORDER BY id LIMIT %s
+                    """, (pos, last, CHUNK)).fetchall()
+                if not rows:
+                    break
+                _store(conn, tally(rules, [r for r in rows if r[1].date() >= since]))
+                done += len(rows)
+                pos = rows[-1][0]
+        log.info("bad data: %s counted again from %s (%d messages)", ", ".join(r.id for r in rules),
+                 since, done)
+        return done
     finally:
         conn.execute("SELECT pg_advisory_unlock(%s)", (LOCK,))
 

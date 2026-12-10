@@ -86,7 +86,7 @@ GEN-014:
   passes: {test: true, header: {gameversion: 4.5.0.0 Beta}}
 
 GEN-014B:
-  how: "On a live schema, the gameversion and gamebuild pair is a known beta client that Frontier no longer labels as beta, for example 4.4.1.0 with r332668/r0. The list comes from EDDiscovery's release table."
+  how: "On a live schema, the gameversion and gamebuild pair is a known beta client that Frontier no longer labels as beta, for example 4.4.1.0 with r332668/r0. The list comes from EDDiscovery's release table, and new betas are found automatically: a build of a newer version that the reference apps send for hours while it stays a small minority of their traffic."
   fails: {header: {gameversion: 4.4.1.0, gamebuild: "r332668/r0 "}}
   passes: {header: {gameversion: 4.4.1.1, gamebuild: "r332841/r0 "}}
 
@@ -146,7 +146,7 @@ GEN-029:
   passes: {header: {gameversion: 4.0.0.1809}, message: {timestamp: "2024-10-12T15:26:12Z"}}
 
 GEN-029B:
-  how: "gameversion is a live version that came out more than a day after the event happened. It usually means the sender read old data, such as an old journal or a leftover Market.json, and tagged it with the version of the game running now. Versions older than 4.4.0.1 (1 July 2026), known beta builds and the /test schemas are not checked."
+  how: "gameversion is a live version that came out more than a day after the event happened. It usually means the sender read old data, such as an old journal or a leftover Market.json, and tagged it with the version of the game running now. Versions older than 4.4.0.0 (30 June 2026), beta builds and the /test schemas are not checked. New game releases and betas are recognised automatically from the reference apps' own messages."
   fails: {header: {gameversion: 4.4.2.1}, message: {timestamp: "2024-10-12T15:26:12Z"}}
   passes: {header: {gameversion: 4.0.0.1809}, message: {timestamp: "2024-10-12T15:26:12Z"}}
 

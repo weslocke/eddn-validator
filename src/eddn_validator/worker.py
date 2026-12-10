@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 import psycopg
 
-from . import bad_data, db, github, indexes, outrider, pairing, partitions, profiles, retention, scorer
+from . import bad_data, db, github, indexes, outrider, pairing, partitions, profiles, releases, retention, scorer
 from .config import Settings
 from .rules import load_rules
 
@@ -33,6 +33,8 @@ def jobs(settings: Settings) -> list[Job]:
             lambda conn: partitions.ensure_partitions(conn, int(cfg["partitions_ahead_days"]))),
         Job("releases", 6 * 3600,
             lambda conn: github.poll(conn, settings.reference_apps.groups, settings.github_token)),
+        # Before the jobs that evaluate rules: a game update or beta is known within the hour.
+        Job("game_versions", 3600, lambda conn: releases.run(conn, settings)),
         Job("retention", 3600, lambda conn: retention.run(conn, cfg)),
         Job("pairing", 300, pairing.run),
         Job("bad_data", 600, lambda conn: bad_data.run(conn, settings)),
@@ -51,6 +53,7 @@ def run_job(settings: Settings, job: Job) -> bool:
     started = time.monotonic()
     try:
         with db.connect(settings, application_name=f"worker {job.name}") as conn:
+            releases.apply(conn)   # the game releases and betas the rules check against
             job.func(conn)
     except Exception:
         log.exception("job %s failed", job.name)

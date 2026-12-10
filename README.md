@@ -9,7 +9,7 @@ EDDLite, EDO Materials Helper). See [docs/DESIGN.md](docs/DESIGN.md) for the des
 | Service | What it does | Port |
 |---|---|---|
 | `listener` | Stores every EDDN relay message | – |
-| `worker` | Partitions, release poll, retention, pairing (5 min), bad-data checks (10 min), reference profiles (hourly), scorecards (15 min), all-versions cards (30 min), planner statistics (daily), finished days for the Outrider page (nightly) | – |
+| `worker` | Partitions, release poll, game releases and betas from the reference apps' traffic (hourly), retention, pairing (5 min), bad-data checks (10 min), reference profiles (hourly), scorecards (15 min), all-versions cards (30 min), planner statistics (daily), finished days for the Outrider page (nightly) | – |
 | `web` | Public scorecard site, read-only (`eddn_ro`) | 8027 (`WEB_PORT`) |
 | `outrider` | Private ED Outrider usage page. It has no login, so keep it on the LAN. | 8026 (`OUTRIDER_PORT`) |
 | `migrate` | Applies migrations, then exits | – |
@@ -71,7 +71,7 @@ Logs: `docker --context dockerhost compose logs -f listener worker`
 | `bootstrap` | Creates the `eddn_app` and `eddn_ro` roles and the database using the admin login, then migrates |
 | `migrate` | Applies pending migrations and creates upcoming daily partitions |
 | `listener [--dry-run] [--seconds N]` | Subscribes to the relay and stores messages |
-| `worker [--once JOB]` | Runs the scheduled jobs: `partitions`, `releases`, `retention`, `pairing`, `bad_data`, `profiles`, `scorecards`, `all_versions`, `analyze`, `outrider_days` |
+| `worker [--once JOB]` | Runs the scheduled jobs: `partitions`, `releases`, `game_versions`, `retention`, `pairing`, `bad_data`, `profiles`, `scorecards`, `all_versions`, `analyze`, `outrider_days` |
 | `import-archive [--since D] [--until D] [--workers N] [--reference]` | Imports history from the EDDN archive at edgalaxydata.space (default: last 180 days to yesterday). Resumable. Adds only history from before the live listener started. See below before using `--reference`. |
 | `import-sqlite PATH` | Imports the earlier listener's `eddn.sqlite` (resumable; progress kept in `sqlite_imports`) |
 | `web [--port N]` | Serves the public scorecard site |

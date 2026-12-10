@@ -185,7 +185,8 @@ PERSONAL_KEYS = frozenset({
     "Reputation", "MyReputation", "Wanted", "ActiveFine", "Bounty",
 })
 # Beta client builds (gameversion, gamebuild without trailing space) that Frontier
-# no longer marks as beta in either field. 4.4.0.0 r330116/r0 is deliberately
+# no longer marks as beta in either field. The hand-kept history: releases.py adds the betas it
+# finds in the reference apps' traffic (set_game_releases), so no line is needed for new ones. 4.4.0.0 r330116/r0 is deliberately
 # absent: Frontier reused that beta build id for the live release.
 # Source: EliteDangerousCore EliteReleaseDates.IsBeta (docs/research/edcd-github-updates.md),
 # and from our own data the Law and Disorder beta, 4.5.0.0 r337208/r0: seen only from 2026-12-04
@@ -198,10 +199,11 @@ BETA_BUILDS = frozenset({
 })
 # When each live game version went out, as first seen in the reference apps' own messages. An
 # update is compulsory, so an event after one cannot come from an older version (GEN-029), nor an
-# event before one from that version or a newer one (GEN-029B). Add a line for each game update;
-# until then GEN-029 still catches versions older than the last line.
+# event before one from that version or a newer one (GEN-029B). The hand-kept history: releases.py
+# adds each later release within an hour or two of it going out (set_game_releases).
 LIVE_RELEASES = tuple((version, datetime(*when, tzinfo=timezone.utc)) for version, when in (
     ((4, 3, 3, 0), (2026, 6, 4)),          # live by then (the oldest message on file)
+    ((4, 4, 0, 0), (2026, 6, 30, 17)),     # build r330116/r0, the beta's id reused (found by releases.py)
     ((4, 4, 0, 1), (2026, 7, 1, 14)),
     ((4, 4, 0, 2), (2026, 7, 2, 14)),
     ((4, 4, 0, 3), (2026, 7, 9, 10)),
@@ -212,6 +214,17 @@ LIVE_RELEASES = tuple((version, datetime(*when, tzinfo=timezone.utc)) for versio
     ((4, 5, 0, 0), (2026, 12, 9, 14)),    # Law and Disorder
 ))
 RELEASE_GRACE = timedelta(days=1)
+SEED_LIVE_RELEASES = LIVE_RELEASES
+SEED_BETA_BUILDS = BETA_BUILDS
+
+
+def set_game_releases(live: list[tuple], betas: set[tuple]) -> None:
+    """Releases and betas found in the traffic (releases.apply), merged into the hand-kept lists.
+    A version the seed already has keeps the seed's date."""
+    global LIVE_RELEASES, BETA_BUILDS
+    known = {v for v, _ in SEED_LIVE_RELEASES}
+    LIVE_RELEASES = tuple(sorted(list(SEED_LIVE_RELEASES) + [(v, since) for v, since in live if v not in known]))
+    BETA_BUILDS = SEED_BETA_BUILDS | frozenset(betas)
 PLAIN_GV = re.compile(r"^(\d{1,6})\.(\d{1,6})\.(\d{1,6})\.(\d{1,6})$")
 REPLAY_AGE = timedelta(days=30)
 NO_MARKET = 2**64 - 1   # Frontier's "no market" MarketID sentinel

@@ -85,8 +85,9 @@ def main(argv: list[str] | None = None) -> None:
     sub.add_parser("rebuild-cards", help="rebuild every scorecard except the reference apps' now")
     p_worker = sub.add_parser("worker", help="run the scheduled maintenance jobs")
     p_worker.add_argument("--once", metavar="JOB",
-                          help="run one job (partitions, releases, retention, pairing, bad_data,"
-                               " profiles, scorecards, all_versions, analyze, outrider_days) and exit")
+                          help="run one job (partitions, releases, game_versions, retention, pairing,"
+                               " bad_data, profiles, scorecards, all_versions, analyze, outrider_days)"
+                               " and exit")
     args = parser.parse_args(argv)
     if args.env_file:   # first: it can set LOG_LEVEL
         load_env_file(args.env_file)
@@ -96,6 +97,8 @@ def main(argv: list[str] | None = None) -> None:
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
     settings = Settings.from_env()
+    if args.command in ("rules-report", "scorecard", "scan-bad-data", "rebuild-cards"):
+        _load_releases(settings)   # these evaluate rules outside the worker
 
     if args.command == "bootstrap":
         from .bootstrap import bootstrap
@@ -196,6 +199,12 @@ def load_env_file(path: str) -> None:
             os.environ.setdefault(key, value)
     root = os.path.dirname(os.path.abspath(path))
     os.environ.setdefault("EDDN_ROOT", root)
+
+
+def _load_releases(settings: Settings) -> None:
+    from . import releases
+    with db.connect(settings, application_name="releases") as conn:
+        releases.apply(conn)
 
 
 def _migrate(settings: Settings) -> None:
