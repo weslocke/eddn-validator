@@ -399,6 +399,16 @@ def test_gen029b_newer_version_than_the_event():
     assert not at("4.0.0.1809", "2024-10-12T15:26:12Z")   # its own version
     assert not at("4.3.3.0", "2024-10-12T15:26:12Z")      # release date not known
     assert not at("4.4.1.0", "2026-08-20T12:00:00Z", gamebuild="r332668/r0 ")   # the beta
+    assert not at("4.5.0.0", "2026-12-05T12:00:00Z", gamebuild="r337208/r0 ")   # Law and Disorder beta
+    assert at("4.5.0.0", "2026-12-05T12:00:00Z", gamebuild="r337337/r0 ")       # the live build
+
+
+def test_law_and_disorder_release():
+    def rules(gv, gb, ts):
+        return ids(mutate("journal/1", lambda m: m.update(timestamp=ts), gameversion=gv, gamebuild=gb))
+    assert "GEN-014B" in rules("4.5.0.0", "r337208/r0 ", "2026-12-05T12:00:00Z")
+    assert "GEN-029" in rules("4.4.2.1", "r334925/r0 ", "2026-12-11T12:00:00Z")
+    assert not {"GEN-014B", "GEN-029", "GEN-029B"} & rules("4.5.0.0", "r337337/r0 ", "2026-12-09T15:00:00Z")
 
 
 def test_gen029_compares_with_the_game_at_the_time_of_the_event():

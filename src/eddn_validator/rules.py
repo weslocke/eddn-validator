@@ -187,8 +187,11 @@ PERSONAL_KEYS = frozenset({
 # Beta client builds (gameversion, gamebuild without trailing space) that Frontier
 # no longer marks as beta in either field. 4.4.0.0 r330116/r0 is deliberately
 # absent: Frontier reused that beta build id for the live release.
-# Source: EliteDangerousCore EliteReleaseDates.IsBeta (docs/research/edcd-github-updates.md).
+# Source: EliteDangerousCore EliteReleaseDates.IsBeta (docs/research/edcd-github-updates.md),
+# and from our own data the Law and Disorder beta, 4.5.0.0 r337208/r0: seen only from 2026-12-04
+# until the release on 2026-12-09, which went live as r337337/r0.
 BETA_BUILDS = frozenset({
+    ("4.5.0.0", "r337208/r0"),
     ("4.4.1.0", "r332668/r0"), ("4.4.0.0", "r329880/r0"), ("4.3.3.0", "r327080/r0"),
     ("4.3.1.0", "r324270/r0"), ("4.3.0.0", "r321601/r0"), ("4.2.1.0", "r319022/r0"),
     ("4.1.3.0", "r316037/r0"), ("4.0.0.1903", "r308286/r0"),
@@ -206,6 +209,7 @@ LIVE_RELEASES = tuple((version, datetime(*when, tzinfo=timezone.utc)) for versio
     ((4, 4, 1, 1), (2026, 9, 3, 10)),
     ((4, 4, 2, 0), (2026, 10, 20, 11)),
     ((4, 4, 2, 1), (2026, 10, 23, 13)),
+    ((4, 5, 0, 0), (2026, 12, 9, 14)),    # Law and Disorder
 ))
 RELEASE_GRACE = timedelta(days=1)
 PLAIN_GV = re.compile(r"^(\d{1,6})\.(\d{1,6})\.(\d{1,6})\.(\d{1,6})$")
